@@ -1,0 +1,11 @@
+.venv/
+.private/
+__pycache__/
+*.py[cod]
+*.db
+*.db-wal
+*.db-shm
+exports/
+wechatauto_logs/
+.env
+.env.*
