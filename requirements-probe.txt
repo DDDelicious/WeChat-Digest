@@ -1,0 +1,4 @@
+# Text-only probe dependencies; upstream media/ASR features are not enabled.
+wechatauto-replica==1.2.4.4
+zstandard==0.26.0
+Pillow==13.0.0

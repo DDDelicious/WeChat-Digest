@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-12-08",
+  "wechat_version": "4.2.1.11",
+  "python": "3.11.9",
+  "upstream_commit": "2c49469a91e2f3b0c73a581e15a8ad2db25b7923",
+  "dependency": "wechatauto-replica==1.2.4.4",
+  "scope": "Same-account filehelper only; no real conversation content published",
+  "baseline_count": 3,
+  "after_test_messages": {
+    "baseline_messages": 3,
+    "current_messages": 6,
+    "new_messages": 3,
+    "changed_existing": 0,
+    "missing_existing": 0,
+    "new_test_markers": {
+      "WD-20261208-A": 1,
+      "WD-20261208-B": 1,
+      "WD-20261208-C": 1
+    }
+  },
+  "after_process_restart": {
+    "current_messages": 6,
+    "new_messages": 0,
+    "changed_existing": 0,
+    "missing_existing": 0,
+    "status": "no_new_messages"
+  },
+  "temporary_decryption_directories_remaining": 0,
+  "synthetic_unit_tests": 10
+}
