@@ -5,7 +5,8 @@
 - Source: https://github.com/zhuzhangxue/wechat-chat-export
 - Reviewed commit: `2c49469a91e2f3b0c73a581e15a8ad2db25b7923`
 - License: Apache-2.0
-- Used for database access sandboxing, filehelper row loading and message parsing.
+- Used for database access sandboxing, selected-conversation row loading,
+  sender resolution and message parsing.
 
 The reference source is downloaded separately, not copied into this repository.
 Its original license and notices remain in that checkout.
@@ -19,4 +20,4 @@ Its original license and notices remain in that checkout.
 
 Transitive dependencies are installed into a private virtual environment and are
 not bundled in this repository. The voice, media export, OCR, sending and UI
-automation capabilities of the reference projects are not enabled by this probe.
+automation capabilities of the reference projects are not enabled by this project.

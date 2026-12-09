@@ -5,6 +5,9 @@ __pycache__/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
 exports/
 wechatauto_logs/
 .env

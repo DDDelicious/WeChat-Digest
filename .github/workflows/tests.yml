@@ -1,4 +1,4 @@
-name: Probe tests
+name: Synthetic tests
 
 on:
   push:

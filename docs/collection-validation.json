@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-09",
+  "platform": "Windows",
+  "wechat_version": "4.2.1.11",
+  "python_version": "3.11.9",
+  "scope": "filehelper test messages only",
+  "initial_collection": {"source_messages": 6, "inserted": 6, "stored_total": 6},
+  "continuous_process": [
+    {"cycle": 1, "source_messages": 6, "inserted": 0, "unchanged": 6, "stored_total": 6},
+    {"cycle": 2, "source_messages": 8, "inserted": 2, "unchanged": 6, "stored_total": 8},
+    {"cycle": 3, "source_messages": 9, "inserted": 1, "unchanged": 8, "stored_total": 9}
+  ],
+  "process_restart": {"source_messages": 9, "inserted": 0, "unchanged": 9, "stored_total": 9},
+  "new_test_markers_present_exactly_once": true,
+  "sqlite_integrity_check": "ok",
+  "temporary_collection_directories_after_exit": 0,
+  "manual_import_used": false,
+  "ui_control_used": false,
+  "external_model_used": false
+}
