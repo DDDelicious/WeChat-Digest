@@ -1,0 +1,145 @@
+"""Loopback HTTP tests with synthetic messages; no browser or real WeChat data."""
+import http.client
+import json
+from pathlib import Path
+import tempfile
+import threading
+import unittest
+from urllib.parse import urlencode
+
+from app import QueryServer
+from message_query import MessageQuery, parse_time
+from message_store import MessageStore
+from test_message_store import message
+
+
+class AppTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.path = Path(self.directory.name) / "messages.sqlite3"
+        with MessageStore(self.path) as store:
+            store.ingest("synthetic-account", "filehelper", [
+                message(1, parse_time("2026-12-09T12:00:00"), content='<script>alert("untrusted")</script>'),
+                message(2, parse_time("2026-12-09T12:00:00"))])
+        self.server = QueryServer(("127.0.0.1", 0), MessageQuery(self.path))
+        self.thread = threading.Thread(target=self.server.serve_forever,
+                                       kwargs={"poll_interval": 0.01}, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+        self.directory.cleanup()
+
+    def request(self, path, *, method="GET", headers=None, authenticated=True):
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        values = {"X-Digest-Token": self.server.token} if authenticated else {}
+        values.update(headers or {})
+        try:
+            connection.request(method, path, headers=values)
+            response = connection.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            connection.close()
+
+    def query_url(self, **overrides):
+        params = dict(account="synthetic-account", mode="all", start="2026-12-09T00:00:00",
+                      end="2026-12-10T00:00:00")
+        params.update(overrides)
+        return "/api/messages?" + urlencode(params)
+
+    def test_home_and_assets_are_local_and_uncached(self):
+        status, headers, body = self.request("/", authenticated=False)
+        self.assertEqual(status, 200)
+        self.assertIn(self.server.token.encode(), body)
+        self.assertNotIn(b"__SESSION_TOKEN__", body)
+        self.assertEqual(headers["Cache-Control"], "no-store")
+        self.assertEqual(headers["X-Frame-Options"], "DENY")
+        self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
+        for path, mime in [("/app.js", "text/javascript"), ("/styles.css", "text/css"),
+                           ("/favicon.svg", "image/svg+xml")]:
+            with self.subTest(path=path):
+                code, asset_headers, asset = self.request(path, authenticated=False)
+                self.assertEqual(code, 200)
+                self.assertTrue(asset_headers["Content-Type"].startswith(mime))
+                self.assertTrue(asset)
+
+    def test_catalog_and_range_query_return_synthetic_data(self):
+        code, _, body = self.request("/api/catalog")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["accounts"][0]["total"], 2)
+        code, headers, body = self.request(self.query_url())
+        self.assertEqual(code, 200)
+        self.assertTrue(headers["Content-Type"].startswith("application/json"))
+        self.assertNotIn("Access-Control-Allow-Origin", headers)
+        result = json.loads(body)
+        self.assertEqual(result["total"], 2)
+        self.assertIn('<script>alert("untrusted")</script>', [m["content"] for m in result["messages"]])
+
+    def test_api_requires_current_launch_token(self):
+        for headers in [{}, {"X-Digest-Token": "wrong"}, {"X-Digest-Token": "\u00e9"}]:
+            with self.subTest(headers=headers):
+                code, _, _ = self.request("/api/catalog", authenticated=False, headers=headers)
+                self.assertEqual(code, 403)
+
+    def test_cross_origin_and_untrusted_host_are_rejected(self):
+        for headers in [{"Origin": "https://example.com"}, {"Host": "example.com"},
+                        {"Host": "localhost:" + str(self.server.server_port)}]:
+            with self.subTest(headers=headers):
+                self.assertEqual(self.request("/", headers=headers)[0], 403)
+        self.assertEqual(self.request("/api/catalog", headers={"Origin": self.server.origin})[0], 200)
+
+    def test_server_refuses_non_loopback_binding(self):
+        with self.assertRaises(ValueError):
+            QueryServer(("0.0.0.0", 0), MessageQuery(self.path))
+
+    def test_private_files_and_traversal_are_not_served(self):
+        for path in ["/.private/messages.sqlite3", "/../message_store.py", "/..%2fmessage_store.py", "/missing"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.request(path)[0], 404)
+
+    def test_unknown_duplicate_or_missing_parameters_are_rejected(self):
+        for path in ["/api/messages", self.query_url() + "&account=other",
+                     self.query_url(unexpected="value"), self.query_url(limit="no"),
+                     self.query_url(start="bad date"), self.query_url(account="other")]:
+            with self.subTest(path=path):
+                code, _, _ = self.request(path)
+                self.assertEqual(code, 400)
+
+    def test_http_paging_and_changed_data_conflict(self):
+        code, _, body = self.request(self.query_url(limit=1))
+        self.assertEqual(code, 200)
+        first = json.loads(body)
+        code, _, body = self.request(self.query_url(limit=1, cursor=first["next_cursor"]))
+        self.assertEqual(code, 200)
+        self.assertNotEqual(json.loads(body)["messages"][0]["id"], first["messages"][0]["id"])
+        with MessageStore(self.path) as store:
+            store.ingest("synthetic-account", "filehelper", [message(3, parse_time("2026-12-09T11:00:00"))])
+        self.assertEqual(self.request(self.query_url(limit=1, cursor=first["next_cursor"]))[0], 409)
+
+    def test_read_endpoints_do_not_write_database_or_collection_state(self):
+        before = self.path.read_bytes()
+        self.request("/api/catalog")
+        self.request(self.query_url())
+        self.request(self.query_url())
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_write_methods_are_not_available(self):
+        before = self.path.read_bytes()
+        for method in ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]:
+            self.assertEqual(self.request("/api/messages", method=method)[0], 405)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_missing_store_returns_empty_catalog_without_creating_database(self):
+        missing = self.path.parent / "not-created/messages.sqlite3"
+        self.server.reader = MessageQuery(missing)
+        code, _, body = self.request("/api/catalog")
+        self.assertEqual(code, 200)
+        self.assertFalse(json.loads(body)["available"])
+        self.assertEqual(self.request(self.query_url())[0], 503)
+        self.assertFalse(missing.parent.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

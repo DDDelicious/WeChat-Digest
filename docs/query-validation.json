@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-10",
+  "scope": "existing local filehelper test messages only",
+  "stored_accounts": 1,
+  "stored_conversations": 1,
+  "filehelper_full_range": 9,
+  "all_collected_conversations_full_range": 9,
+  "beijing_day_counts": {"2026-12-08": 3, "2026-12-09": 3, "2026-12-10": 0},
+  "repeated_query_identical": true,
+  "page_size": 2,
+  "paged_messages": 9,
+  "duplicate_paged_messages": 0,
+  "database_bytes_unchanged": true,
+  "manual_import_used": false,
+  "ui_control_used": false,
+  "external_model_used": false,
+  "browser_visual_validation_performed": false
+}

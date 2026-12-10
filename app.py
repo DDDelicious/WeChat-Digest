@@ -1,0 +1,143 @@
+"""Serve the read-only message workspace on 127.0.0.1, using only Python stdlib."""
+from __future__ import annotations
+
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import secrets
+import traceback
+from urllib.parse import parse_qs, urlsplit
+
+from message_query import MessageQuery, QueryChanged, QueryError, StorageUnavailable
+
+ROOT = Path(__file__).resolve().parent
+
+
+class QueryServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, address, reader: MessageQuery):
+        if address[0] != "127.0.0.1":
+            raise ValueError("query server must bind to 127.0.0.1")
+        self.reader = reader
+        self.token = secrets.token_hex(32)
+        self.web = ROOT / "web"
+        super().__init__(address, QueryHandler)
+        self.authority = f"127.0.0.1:{self.server_address[1]}"
+        self.origin = "http://" + self.authority
+
+
+class QueryHandler(BaseHTTPRequestHandler):
+    server: QueryServer
+
+    def log_message(self, *_):
+        # Request URLs can contain private account/conversation identifiers.
+        pass
+
+    def _respond(self, status: int, body: bytes, content_type: str):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; "
+                         "style-src 'self'; img-src 'self'; connect-src 'self'; "
+                         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, status: int, value: dict):
+        self._respond(status, json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def _allowed_host(self) -> bool:
+        return self.headers.get("Host") == self.server.authority
+
+    def do_GET(self):
+        if not self._allowed_host() or self.headers.get("Origin") not in (None, self.server.origin):
+            self._json(403, {"error": "仅允许本机工作台访问。"})
+            return
+        if len(self.path) > 8192:
+            self._json(414, {"error": "请求过长。"})
+            return
+        try:
+            url = urlsplit(self.path)
+            if url.path in ("/", "/app.js", "/styles.css", "/favicon.svg"):
+                if url.path == "/":
+                    content = (self.server.web / "index.html").read_text(encoding="utf-8")
+                    body = content.replace("__SESSION_TOKEN__", self.server.token).encode()
+                    content_type = "text/html; charset=utf-8"
+                else:
+                    body = (self.server.web / url.path[1:]).read_bytes()
+                    content_type = {"/app.js": "text/javascript; charset=utf-8",
+                                    "/styles.css": "text/css; charset=utf-8",
+                                    "/favicon.svg": "image/svg+xml"}[url.path]
+                self._respond(200, body, content_type)
+                return
+            if not secrets.compare_digest(self.headers.get("X-Digest-Token", "").encode(), self.server.token.encode()):
+                self._json(403, {"error": "本地会话已失效，请刷新页面。"})
+                return
+            if url.path == "/api/catalog":
+                self._json(200, self.server.reader.catalog())
+            elif url.path == "/api/messages":
+                try:
+                    query = parse_qs(url.query, keep_blank_values=True, max_num_fields=10)
+                    if any(len(v) != 1 for v in query.values()) or set(query) - {
+                            "account", "mode", "conversation", "start", "end", "limit", "cursor"}:
+                        raise ValueError
+                    values = {k: v[0] for k, v in query.items()}
+                    limit = int(values.pop("limit", "50"))
+                    for key in ("account", "mode", "start", "end"):
+                        if key not in values:
+                            raise ValueError
+                except ValueError as error:
+                    raise QueryError("查询参数不完整或重复，请重新选择范围。") from error
+                self._json(200, self.server.reader.query(**values, limit=limit))
+            else:
+                self._json(404, {"error": "没有这个页面。"})
+        except QueryChanged as error:
+            self._json(409, {"error": str(error)})
+        except QueryError as error:
+            self._json(400, {"error": str(error)})
+        except StorageUnavailable as error:
+            self._json(503, {"error": str(error)})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception:
+            try:
+                log = self.server.reader.path.parent / "query-errors.log"
+                log.parent.mkdir(parents=True, exist_ok=True)
+                with log.open("a", encoding="utf-8") as stream:
+                    traceback.print_exc(file=stream)
+            except OSError:
+                pass
+            self._json(500, {"error": "查询暂时失败，诊断已留在本机私有目录。"})
+
+    def do_POST(self):
+        self._json(405, {"error": "工作台只提供只读查询。"})
+
+    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_POST
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args(argv)
+    if not 0 <= args.port <= 65535:
+        parser.error("port must be 0..65535")
+    try:
+        with QueryServer(("127.0.0.1", args.port), MessageQuery(ROOT / ".private/messages.sqlite3")) as server:
+            print(f"WeChat Digest: {server.origin}  (Ctrl+C to stop)", flush=True)
+            server.serve_forever()
+    except KeyboardInterrupt:
+        return 0
+    except OSError as error:
+        print(f"Could not start the local workspace: {type(error).__name__}")
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

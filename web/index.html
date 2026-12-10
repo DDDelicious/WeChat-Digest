@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="digest-token" content="__SESSION_TOKEN__">
+  <meta name="referrer" content="no-referrer">
+  <title>消息查询 · WeChat Digest</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#results">跳转到查询结果</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="WeChat Digest 首页"><span class="brand-mark" aria-hidden="true">W.</span> WeChat Digest</a>
+    <span class="local-label">本地消息工作台</span>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div><p class="eyebrow">消息查询</p><h1 id="page-title">找到一段时间里的消息。</h1>
+        <p class="intro-copy">选择会话和时间，查看已采集的消息原文。查询不会上传聊天内容。</p></div>
+      <div class="overview"><span id="stored-count">—</span><span class="muted">条消息已在本机保存</span></div>
+    </section>
+    <div class="workspace">
+      <aside class="filters" aria-labelledby="filter-title">
+        <div class="section-heading"><h2 id="filter-title">查询范围</h2><button id="refresh" class="text-button" type="button">刷新列表</button></div>
+        <form id="query-form">
+          <fieldset id="filter-fields" disabled>
+            <label class="field">本地账号<select id="account" required aria-describedby="account-note"><option value="">正在读取…</option></select></label>
+            <p id="account-note" class="field-note">各账号单独查询，不混合消息。</p>
+            <fieldset class="mode-group"><legend>会话范围</legend>
+              <label><input type="radio" name="mode" value="all" checked> 全部已采集会话</label>
+              <label><input type="radio" name="mode" value="conversation"> 单个会话</label>
+            </fieldset>
+            <label class="field" id="conversation-field" hidden>选择会话<select id="conversation" disabled><option value="">请选择会话</option></select></label>
+            <div class="time-heading"><span>北京时间</span><span class="muted">UTC+08:00</span></div>
+            <div class="presets" aria-label="快捷时间范围">
+              <button type="button" data-range="today" aria-pressed="false">今天</button>
+              <button type="button" data-range="yesterday" aria-pressed="false">昨天</button>
+              <button type="button" data-range="week" aria-pressed="true">近 7 天</button>
+            </div>
+            <label class="field">开始时间（包含）<input id="start" type="datetime-local" step="1" required></label>
+            <label class="field">结束时间（不包含）<input id="end" type="datetime-local" step="1" required></label>
+            <button class="primary-button" id="submit" type="submit">查询消息 <span aria-hidden="true">→</span></button>
+          </fieldset>
+        </form>
+        <div class="scope-note"><strong>范围说明</strong><p>只查询已经采集到本机的消息，包括已读消息。页面不会启动采集器，也不会更改微信的已读状态。</p></div>
+      </aside>
+      <section id="results" class="results" tabindex="-1" aria-labelledby="results-title">
+        <div class="results-heading"><div><p class="eyebrow">消息原文</p><h2 id="results-title">选择范围后查询</h2></div><span id="shown-count" class="muted"></span></div>
+        <p id="range-caption" class="range-caption"></p>
+        <p id="error" class="error" role="alert" hidden></p>
+        <p id="notice" class="notice" role="status" aria-live="polite">正在读取本地采集记录…</p>
+        <div id="message-list" class="message-list"></div>
+        <div id="empty" class="empty" hidden><span class="empty-mark" aria-hidden="true">—</span><h3 id="empty-title">暂时没有消息</h3><p id="empty-copy">调整时间范围，或先运行采集器。</p></div>
+        <button id="load-more" class="more-button" type="button" hidden>加载更多</button>
+      </section>
+    </div>
+    <footer><p id="collection-status">尚无采集状态</p><p>仅供本机使用 · 消息摘要功能尚未接入</p></footer>
+  </main>
+</body>
+</html>
