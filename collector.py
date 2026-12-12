@@ -51,8 +51,11 @@ def main(argv=None) -> int:
     parser.add_argument("--interval", type=float, default=60, help="seconds between completed polls (>=5)")
     parser.add_argument("--cycles", type=int, help="stop after this many polls (for validation)")
     parser.add_argument("--conversation", action="append", help="stable username; default filehelper")
+    parser.add_argument("--configured", action="store_true", help="reload the account-bound workspace selection each poll")
     parser.add_argument("--upstream", type=Path, default=ROOT.parent / ".tools/wechat-chat-export")
     args = parser.parse_args(argv)
+    if args.configured and args.conversation:
+        parser.error("--configured cannot be combined with --conversation")
     if not 5 <= args.interval <= 86400 or (args.cycles is not None and args.cycles < 1):
         parser.error("interval must be 5..86400 seconds; cycles must be positive")
     conversations = list(dict.fromkeys(args.conversation or ["filehelper"]))
@@ -61,6 +64,8 @@ def main(argv=None) -> int:
     PRIVATE.mkdir(exist_ok=True)
     from wechat_source import WeChatSource
     source = WeChatSource(args.upstream, PRIVATE)
+    from collection import CollectionSettings, collect_configured
+    settings = CollectionSettings(PRIVATE)
     def log_error(error):
         with (PRIVATE / "collector-errors.log").open("a", encoding="utf-8") as log:
             traceback.print_exception(error, file=log)
@@ -72,7 +77,8 @@ def main(argv=None) -> int:
             while True:
                 attempts += 1
                 try:
-                    result = collect_once(source, store, conversations, on_error=log_error)
+                    result = (collect_configured(source, store, settings, on_error=log_error)
+                              if args.configured else collect_once(source, store, conversations, on_error=log_error))
                     last_code = (2 if result["status"] in ("failed", "partial_failure")
                                  else 0 if result["status"] == "ok" else 1)
                 except Exception as error:

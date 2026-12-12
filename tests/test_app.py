@@ -32,12 +32,12 @@ class AppTests(unittest.TestCase):
         self.thread.join(timeout=5)
         self.directory.cleanup()
 
-    def request(self, path, *, method="GET", headers=None, authenticated=True):
+    def request(self, path, *, method="GET", headers=None, authenticated=True, body=None):
         connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
         values = {"X-Digest-Token": self.server.token} if authenticated else {}
         values.update(headers or {})
         try:
-            connection.request(method, path, headers=values)
+            connection.request(method, path, headers=values, body=body)
             response = connection.getresponse()
             return response.status, dict(response.getheaders()), response.read()
         finally:
@@ -57,7 +57,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertEqual(headers["X-Frame-Options"], "DENY")
         self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
-        for path, mime in [("/app.js", "text/javascript"), ("/styles.css", "text/css"),
+        for path, mime in [("/app.js", "text/javascript"), ("/collection.js", "text/javascript"), ("/styles.css", "text/css"),
                            ("/favicon.svg", "image/svg+xml")]:
             with self.subTest(path=path):
                 code, asset_headers, asset = self.request(path, authenticated=False)
@@ -139,6 +139,30 @@ class AppTests(unittest.TestCase):
         self.assertFalse(json.loads(body)["available"])
         self.assertEqual(self.request(self.query_url())[0], 503)
         self.assertFalse(missing.parent.exists())
+
+    def test_scan_save_and_collect_flow_uses_only_saved_scope(self):
+        from collection import CollectionService
+        from test_collection import SyntheticSource
+        source = SyntheticSource()
+        self.server.collection = CollectionService(self.path.parent, source_factory=lambda: source)
+        before = self.path.read_bytes()
+        headers = {"Content-Type": "application/json"}
+        code, _, _ = self.request("/api/source/scan", method="POST", headers=headers, body="{}")
+        self.assertEqual(code, 200)
+        self.assertEqual(self.path.read_bytes(), before)
+        plan = {"account": "synthetic-account", "catalog_id": "catalog-1", "mode": "selected", "conversations": ["friend"]}
+        self.assertEqual(self.request("/api/source/plan", method="POST", headers=headers, body=json.dumps(plan))[0], 200)
+        code, _, body = self.request("/api/source/collect", method="POST", headers=headers, body="{}")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body)["conversations"][0]["inserted"], 1)
+        self.assertEqual(source.reads, ["friend"])
+
+    def test_source_mutations_require_token_and_json(self):
+        self.assertEqual(self.request("/api/source/scan", method="POST", authenticated=False,
+                                      headers={"Content-Type": "application/json"}, body="{}")[0], 403)
+        self.assertEqual(self.request("/api/source/scan", method="POST", body="{}")[0], 400)
+        self.assertEqual(self.request("/api/source/plan", method="POST",
+                                      headers={"Content-Type": "application/json"}, body="{}")[0], 400)
 
 
 if __name__ == "__main__":

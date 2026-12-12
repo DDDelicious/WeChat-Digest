@@ -91,7 +91,7 @@ function appendMessages(messages) {
     meta.className = "message-meta";
     const sender = document.createElement("span");
     sender.className = "sender";
-    sender.textContent = item.is_self ? "我" : item.sender_status === "resolved" ? item.sender : "发送者未解析";
+    sender.textContent = item.is_self ? "我" : ["resolved", "system"].includes(item.sender_status) ? item.sender : "发送者未解析";
     const conversation = document.createElement("span");
     conversation.textContent = item.conversation_title;
     const time = document.createElement("time");

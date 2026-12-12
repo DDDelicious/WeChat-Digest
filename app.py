@@ -10,6 +10,7 @@ import traceback
 from urllib.parse import parse_qs, urlsplit
 
 from message_query import MessageQuery, QueryChanged, QueryError, StorageUnavailable
+from collection import CollectionError, CollectionService
 
 ROOT = Path(__file__).resolve().parent
 
@@ -17,10 +18,11 @@ ROOT = Path(__file__).resolve().parent
 class QueryServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, reader: MessageQuery):
+    def __init__(self, address, reader: MessageQuery, collection=None):
         if address[0] != "127.0.0.1":
             raise ValueError("query server must bind to 127.0.0.1")
         self.reader = reader
+        self.collection = collection or CollectionService(reader.path.parent)
         self.token = secrets.token_hex(32)
         self.web = ROOT / "web"
         super().__init__(address, QueryHandler)
@@ -64,7 +66,7 @@ class QueryHandler(BaseHTTPRequestHandler):
             return
         try:
             url = urlsplit(self.path)
-            if url.path in ("/", "/app.js", "/styles.css", "/favicon.svg"):
+            if url.path in ("/", "/app.js", "/collection.js", "/styles.css", "/favicon.svg"):
                 if url.path == "/":
                     content = (self.server.web / "index.html").read_text(encoding="utf-8")
                     body = content.replace("__SESSION_TOKEN__", self.server.token).encode()
@@ -72,6 +74,7 @@ class QueryHandler(BaseHTTPRequestHandler):
                 else:
                     body = (self.server.web / url.path[1:]).read_bytes()
                     content_type = {"/app.js": "text/javascript; charset=utf-8",
+                                    "/collection.js": "text/javascript; charset=utf-8",
                                     "/styles.css": "text/css; charset=utf-8",
                                     "/favicon.svg": "image/svg+xml"}[url.path]
                 self._respond(200, body, content_type)
@@ -80,7 +83,9 @@ class QueryHandler(BaseHTTPRequestHandler):
                 self._json(403, {"error": "本地会话已失效，请刷新页面。"})
                 return
             if url.path == "/api/catalog":
-                self._json(200, self.server.reader.catalog())
+                self._json(200, self.server.collection.settings.decorate(self.server.reader.catalog()))
+            elif url.path == "/api/source/status":
+                self._json(200, self.server.collection.settings.status())
             elif url.path == "/api/messages":
                 try:
                     query = parse_qs(url.query, keep_blank_values=True, max_num_fields=10)
@@ -94,12 +99,13 @@ class QueryHandler(BaseHTTPRequestHandler):
                             raise ValueError
                 except ValueError as error:
                     raise QueryError("查询参数不完整或重复，请重新选择范围。") from error
-                self._json(200, self.server.reader.query(**values, limit=limit))
+                result = self.server.reader.query(**values, limit=limit)
+                self._json(200, self.server.collection.settings.decorate(result, values["account"]))
             else:
                 self._json(404, {"error": "没有这个页面。"})
         except QueryChanged as error:
             self._json(409, {"error": str(error)})
-        except QueryError as error:
+        except (QueryError, CollectionError) as error:
             self._json(400, {"error": str(error)})
         except StorageUnavailable as error:
             self._json(503, {"error": str(error)})
@@ -116,9 +122,40 @@ class QueryHandler(BaseHTTPRequestHandler):
             self._json(500, {"error": "查询暂时失败，诊断已留在本机私有目录。"})
 
     def do_POST(self):
-        self._json(405, {"error": "工作台只提供只读查询。"})
+        paths = {"/api/source/scan": "scan", "/api/source/plan": "save", "/api/source/collect": "collect"}
+        if self.path not in paths:
+            self._json(405, {"error": "此接口不提供写入操作。"})
+            return
+        if (not self._allowed_host() or self.headers.get("Origin") not in (None, self.server.origin)
+                or not secrets.compare_digest(self.headers.get("X-Digest-Token", "").encode(), self.server.token.encode())):
+            self._json(403, {"error": "本地会话已失效，请刷新页面。"})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 <= size <= 65536 or self.headers.get_content_type() != "application/json":
+                raise ValueError
+            values = json.loads(self.rfile.read(size)) if size else {}
+            if not isinstance(values, dict):
+                raise ValueError
+            if paths[self.path] == "save" and set(values) != {"account", "catalog_id", "mode", "conversations"}:
+                raise ValueError
+            if paths[self.path] != "save" and values:
+                raise ValueError
+        except (ValueError, UnicodeError):
+            self._json(400, {"error": "请求参数无效，请重新操作。"})
+            return
+        try:
+            self._json(200, self.server.collection.perform(paths[self.path], values))
+        except CollectionError as error:
+            self._json(400, {"error": str(error)})
+        except Exception as error:
+            # Avoid serializing upstream paths, account names or error bodies.
+            self._json(503, {"error": "微信读取失败，请确认电脑微信已登录后重试。", "error_code": type(error).__name__})
 
-    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_POST
+    def unsupported(self):
+        self._json(405, {"error": "此接口不提供写入操作。"})
+
+    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = unsupported
 
 
 def main(argv=None) -> int:

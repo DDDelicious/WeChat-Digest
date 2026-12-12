@@ -9,6 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
+  <script src="/collection.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#results">跳转到查询结果</a>
@@ -22,6 +23,24 @@
         <p class="intro-copy">选择会话和时间，查看已采集的消息原文。查询不会上传聊天内容。</p></div>
       <div class="overview"><span id="stored-count">—</span><span class="muted">条消息已在本机保存</span></div>
     </section>
+    <details class="setup-panel">
+      <summary>采集范围设置 <span class="muted">发现本机微信会话，选择自动采集的范围</span></summary>
+      <div class="setup-body">
+        <p class="setup-copy">保持电脑微信登录后扫描。扫描读取会话名称和消息表信息；保存范围后，可采集一轮，或双击 Start-Collector.cmd 持续采集。</p>
+        <button id="source-scan" class="secondary-button" type="button">扫描微信会话</button>
+        <div id="source-options" hidden>
+          <fieldset class="mode-group"><legend>自动采集范围</legend>
+            <label><input type="radio" name="source-mode" value="selected" checked> 只采集勾选会话</label>
+            <label><input type="radio" name="source-mode" value="all"> 全部可识别会话，包括以后新发现的会话</label>
+          </fieldset>
+          <label class="field">筛选列表<input id="source-search" type="search" placeholder="搜索名称或用户名"></label>
+          <div id="source-list" class="source-list"></div>
+          <p id="source-count" class="field-note"></p>
+          <div class="setup-actions"><button id="source-save" class="secondary-button" type="button">保存范围</button><button id="source-collect" class="secondary-button" type="button" disabled>采集一轮</button></div>
+        </div>
+        <p id="source-status" class="notice" role="status" aria-live="polite">尚未扫描会话。</p>
+      </div>
+    </details>
     <div class="workspace">
       <aside class="filters" aria-labelledby="filter-title">
         <div class="section-heading"><h2 id="filter-title">查询范围</h2><button id="refresh" class="text-button" type="button">刷新列表</button></div>
