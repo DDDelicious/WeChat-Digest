@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import threading
+import time
 import unittest
 from urllib.parse import urlencode
 
@@ -57,7 +58,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertEqual(headers["X-Frame-Options"], "DENY")
         self.assertIn("frame-ancestors 'none'", headers["Content-Security-Policy"])
-        for path, mime in [("/app.js", "text/javascript"), ("/collection.js", "text/javascript"), ("/styles.css", "text/css"),
+        for path, mime in [("/app.js", "text/javascript"), ("/collection.js", "text/javascript"), ("/digest.js", "text/javascript"), ("/styles.css", "text/css"),
                            ("/favicon.svg", "image/svg+xml")]:
             with self.subTest(path=path):
                 code, asset_headers, asset = self.request(path, authenticated=False)
@@ -158,11 +159,48 @@ class AppTests(unittest.TestCase):
         self.assertEqual(source.reads, ["friend"])
 
     def test_source_mutations_require_token_and_json(self):
-        self.assertEqual(self.request("/api/source/scan", method="POST", authenticated=False,
-                                      headers={"Content-Type": "application/json"}, body="{}")[0], 403)
+        for _ in range(10):
+            self.assertEqual(self.request("/api/source/scan", method="POST", authenticated=False,
+                                          headers={"Content-Type": "application/json"}, body="{}")[0], 403)
         self.assertEqual(self.request("/api/source/scan", method="POST", body="{}")[0], 400)
         self.assertEqual(self.request("/api/source/plan", method="POST",
                                       headers={"Content-Type": "application/json"}, body="{}")[0], 400)
+
+    def test_offline_digest_preview_generate_and_poll(self):
+        headers = {"Content-Type": "application/json"}
+        selection = dict(account="synthetic-account", mode="all", conversation="",
+                         start="2026-12-09T00:00:00", end="2026-12-10T00:00:00")
+        code, _, body = self.request("/api/digest/preview", method="POST", headers=headers,
+                                      body=json.dumps({"selection": selection}))
+        self.assertEqual(code, 200)
+        preview = json.loads(body)
+        self.assertEqual(preview["request_count"], 0)
+        code, _, body = self.request("/api/digest/generate", method="POST", headers=headers,
+                                      body=json.dumps({"plan_id": preview["plan_id"], "allow_remote": False}))
+        self.assertEqual(code, 202)
+        job_id = json.loads(body)["job_id"]
+        until = time.monotonic() + 5
+        while time.monotonic() < until:
+            code, _, body = self.request("/api/digest/job?job_id=" + job_id)
+            result = json.loads(body)
+            if result["status"] != "running":
+                break
+            time.sleep(0.01)
+        self.assertEqual(code, 200)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["result"]["message_count"], 2)
+
+    def test_model_settings_never_return_the_secret(self):
+        value = dict(mode="model", base_url="https://model.example/v1", model="synthetic",
+                     api_key="test-only-sensitive-key", clear_key=False)
+        code, _, body = self.request("/api/model/settings", method="POST",
+                                      headers={"Content-Type": "application/json"}, body=json.dumps(value))
+        self.assertEqual(code, 200)
+        self.assertNotIn(b"test-only-sensitive-key", body)
+        code, _, body = self.request("/api/model/settings")
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(body)["has_api_key"])
+        self.assertNotIn(b"test-only-sensitive-key", body)
 
 
 if __name__ == "__main__":

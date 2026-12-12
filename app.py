@@ -11,6 +11,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from message_query import MessageQuery, QueryChanged, QueryError, StorageUnavailable
 from collection import CollectionError, CollectionService
+from digest import DigestService
+from model_client import DigestError
 
 ROOT = Path(__file__).resolve().parent
 
@@ -18,11 +20,12 @@ ROOT = Path(__file__).resolve().parent
 class QueryServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, reader: MessageQuery, collection=None):
+    def __init__(self, address, reader: MessageQuery, collection=None, digest=None):
         if address[0] != "127.0.0.1":
             raise ValueError("query server must bind to 127.0.0.1")
         self.reader = reader
         self.collection = collection or CollectionService(reader.path.parent)
+        self.digest = digest or DigestService(reader, reader.path.parent)
         self.token = secrets.token_hex(32)
         self.web = ROOT / "web"
         super().__init__(address, QueryHandler)
@@ -57,6 +60,23 @@ class QueryHandler(BaseHTTPRequestHandler):
     def _allowed_host(self) -> bool:
         return self.headers.get("Host") == self.server.authority
 
+    def _discard_small_body(self):
+        # Closing a socket with an unread POST body can reset the response on Windows.
+        # Drain only bounded bodies and never wait indefinitely for a rejected client.
+        if getattr(self, "_body_consumed", False):
+            return
+        previous_timeout = self.connection.gettimeout()
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if 0 < size <= 65536:
+                self.connection.settimeout(1)
+                self.rfile.read(size)
+        except (ValueError, OSError):
+            pass
+        finally:
+            self._body_consumed = True
+            self.connection.settimeout(previous_timeout)
+
     def do_GET(self):
         if not self._allowed_host() or self.headers.get("Origin") not in (None, self.server.origin):
             self._json(403, {"error": "仅允许本机工作台访问。"})
@@ -66,7 +86,7 @@ class QueryHandler(BaseHTTPRequestHandler):
             return
         try:
             url = urlsplit(self.path)
-            if url.path in ("/", "/app.js", "/collection.js", "/styles.css", "/favicon.svg"):
+            if url.path in ("/", "/app.js", "/collection.js", "/digest.js", "/styles.css", "/favicon.svg"):
                 if url.path == "/":
                     content = (self.server.web / "index.html").read_text(encoding="utf-8")
                     body = content.replace("__SESSION_TOKEN__", self.server.token).encode()
@@ -75,6 +95,7 @@ class QueryHandler(BaseHTTPRequestHandler):
                     body = (self.server.web / url.path[1:]).read_bytes()
                     content_type = {"/app.js": "text/javascript; charset=utf-8",
                                     "/collection.js": "text/javascript; charset=utf-8",
+                                    "/digest.js": "text/javascript; charset=utf-8",
                                     "/styles.css": "text/css; charset=utf-8",
                                     "/favicon.svg": "image/svg+xml"}[url.path]
                 self._respond(200, body, content_type)
@@ -86,6 +107,16 @@ class QueryHandler(BaseHTTPRequestHandler):
                 self._json(200, self.server.collection.settings.decorate(self.server.reader.catalog()))
             elif url.path == "/api/source/status":
                 self._json(200, self.server.collection.settings.status())
+            elif url.path == "/api/model/settings":
+                self._json(200, self.server.digest.settings.public())
+            elif url.path == "/api/digest/job":
+                try:
+                    params = parse_qs(url.query, keep_blank_values=True, max_num_fields=2)
+                except ValueError as error:
+                    raise DigestError("任务参数无效。") from error
+                if set(params) != {"job_id"} or len(params["job_id"]) != 1:
+                    raise DigestError("任务参数无效。")
+                self._json(200, self.server.digest.job(params["job_id"][0]))
             elif url.path == "/api/messages":
                 try:
                     query = parse_qs(url.query, keep_blank_values=True, max_num_fields=10)
@@ -105,7 +136,7 @@ class QueryHandler(BaseHTTPRequestHandler):
                 self._json(404, {"error": "没有这个页面。"})
         except QueryChanged as error:
             self._json(409, {"error": str(error)})
-        except (QueryError, CollectionError) as error:
+        except (QueryError, CollectionError, DigestError) as error:
             self._json(400, {"error": str(error)})
         except StorageUnavailable as error:
             self._json(503, {"error": str(error)})
@@ -123,36 +154,58 @@ class QueryHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         paths = {"/api/source/scan": "scan", "/api/source/plan": "save", "/api/source/collect": "collect"}
+        paths.update({"/api/model/settings": "model", "/api/digest/preview": "preview", "/api/digest/generate": "generate"})
         if self.path not in paths:
+            self._discard_small_body()
             self._json(405, {"error": "此接口不提供写入操作。"})
             return
         if (not self._allowed_host() or self.headers.get("Origin") not in (None, self.server.origin)
                 or not secrets.compare_digest(self.headers.get("X-Digest-Token", "").encode(), self.server.token.encode())):
+            self._discard_small_body()
             self._json(403, {"error": "本地会话已失效，请刷新页面。"})
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if not 0 <= size <= 65536 or self.headers.get_content_type() != "application/json":
                 raise ValueError
-            values = json.loads(self.rfile.read(size)) if size else {}
+            raw = self.rfile.read(size)
+            self._body_consumed = True
+            values = json.loads(raw) if size else {}
             if not isinstance(values, dict):
                 raise ValueError
-            if paths[self.path] == "save" and set(values) != {"account", "catalog_id", "mode", "conversations"}:
-                raise ValueError
-            if paths[self.path] != "save" and values:
+            expected = {"save": {"account", "catalog_id", "mode", "conversations"},
+                        "model": {"mode", "base_url", "model", "api_key", "clear_key"},
+                        "preview": {"selection"}, "generate": {"plan_id", "allow_remote"}}
+            if set(values) != expected.get(paths[self.path], set()):
                 raise ValueError
         except (ValueError, UnicodeError):
+            self._discard_small_body()
             self._json(400, {"error": "请求参数无效，请重新操作。"})
             return
         try:
-            self._json(200, self.server.collection.perform(paths[self.path], values))
-        except CollectionError as error:
+            operation = paths[self.path]
+            if operation == "model":
+                self._json(200, self.server.digest.settings.save(**values))
+            elif operation == "preview":
+                self._json(200, self.server.digest.prepare(values["selection"]))
+            elif operation == "generate":
+                self._json(202, self.server.digest.start(**values))
+            else:
+                self._json(200, self.server.collection.perform(operation, values))
+        except QueryChanged as error:
+            self._json(409, {"error": str(error)})
+        except (CollectionError, DigestError, QueryError) as error:
             self._json(400, {"error": str(error)})
+        except StorageUnavailable as error:
+            self._json(503, {"error": str(error)})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         except Exception as error:
             # Avoid serializing upstream paths, account names or error bodies.
-            self._json(503, {"error": "微信读取失败，请确认电脑微信已登录后重试。", "error_code": type(error).__name__})
+            self._json(503, {"error": "操作失败，请检查微信登录状态或模型配置后重试。", "error_code": type(error).__name__})
 
     def unsupported(self):
+        self._discard_small_body()
         self._json(405, {"error": "此接口不提供写入操作。"})
 
     do_PUT = do_DELETE = do_PATCH = do_OPTIONS = unsupported

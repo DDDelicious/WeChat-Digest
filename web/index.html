@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
   <script src="/collection.js" defer></script>
+  <script src="/digest.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#results">跳转到查询结果</a>
@@ -41,6 +42,22 @@
         <p id="source-status" class="notice" role="status" aria-live="polite">尚未扫描会话。</p>
       </div>
     </details>
+    <details class="setup-panel">
+      <summary>摘要模型设置 <span class="muted" id="model-label">默认离线整理，无需 API</span></summary>
+      <form id="model-form" class="setup-body" autocomplete="off">
+        <label class="field">处理方式<select id="model-mode"><option value="offline">离线原文整理（不调用模型）</option><option value="model">模型摘要（兼容 chat-completions 接口）</option></select></label>
+        <div id="model-fields" hidden>
+          <label class="field">服务基础地址<input id="model-url" type="url" placeholder="https://你的服务地址/v1"></label>
+          <label class="field">模型名称<input id="model-name" type="text" placeholder="服务商提供的模型名称"></label>
+          <label class="field">API Key<input id="model-key" type="password" autocomplete="new-password" placeholder="留空保留已保存的密钥"></label>
+          <label class="source-option"><input id="model-clear-key" type="checkbox"> 清除已保存的密钥</label>
+          <p class="field-note" id="model-key-status"></p>
+          <p class="field-note">本机模型可填写 http://127.0.0.1:11434/v1 等兼容地址。外部服务使用 HTTPS，生成前单独确认发送本次消息。</p>
+        </div>
+        <button class="secondary-button" type="submit" id="model-save">保存模型设置</button>
+        <p class="notice" id="model-status" role="status" aria-live="polite"></p>
+      </form>
+    </details>
     <div class="workspace">
       <aside class="filters" aria-labelledby="filter-title">
         <div class="section-heading"><h2 id="filter-title">查询范围</h2><button id="refresh" class="text-button" type="button">刷新列表</button></div>
@@ -71,12 +88,22 @@
         <p id="range-caption" class="range-caption"></p>
         <p id="error" class="error" role="alert" hidden></p>
         <p id="notice" class="notice" role="status" aria-live="polite">正在读取本地采集记录…</p>
+        <div class="digest-controls">
+          <button class="secondary-button" id="digest-prepare" type="button">准备摘要／离线整理</button>
+          <p id="digest-status" class="notice" role="status" aria-live="polite"></p>
+          <div id="digest-preview" hidden>
+            <p id="digest-preview-text" class="field-note"></p>
+            <label class="source-option" id="digest-consent-label" hidden><input id="digest-consent" type="checkbox"> 同意把本次选定文本发送到上述模型服务，并承担可能的调用费用</label>
+            <button id="digest-generate" class="secondary-button" type="button">开始生成</button>
+          </div>
+        </div>
+        <section id="digest-result" class="digest-result" aria-label="生成结果" hidden></section>
         <div id="message-list" class="message-list"></div>
         <div id="empty" class="empty" hidden><span class="empty-mark" aria-hidden="true">—</span><h3 id="empty-title">暂时没有消息</h3><p id="empty-copy">调整时间范围，或先运行采集器。</p></div>
         <button id="load-more" class="more-button" type="button" hidden>加载更多</button>
       </section>
     </div>
-    <footer><p id="collection-status">尚无采集状态</p><p>仅供本机使用 · 消息摘要功能尚未接入</p></footer>
+    <footer><p id="collection-status">尚无采集状态</p><p>本机工作台 · 模型结果可展开原文核对</p></footer>
   </main>
 </body>
 </html>

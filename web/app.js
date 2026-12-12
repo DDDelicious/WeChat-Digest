@@ -43,6 +43,7 @@ function invalidate() {
   $("load-more").hidden = true;
   if (state.shown) $("results-title").textContent = "上次查询结果";
   $("notice").textContent = "筛选条件已修改，请点击查询消息。";
+  document.dispatchEvent(new Event("digest-selection-change"));
   busy(false);
 }
 
@@ -114,14 +115,16 @@ function appendMessages(messages) {
   $("message-list").append(fragment);
 }
 
+function currentSelection() {
+  return { account: $("account").value, mode: selectedMode(),
+    conversation: selectedMode() === "conversation" ? $("conversation").value : "",
+    start: $("start").value, end: $("end").value };
+}
+
 async function runQuery(append = false) {
   if (append && (!state.query || !state.cursor || state.busy)) return;
   if (!append && !form.reportValidity()) return;
-  const query = append ? state.query : {
-    account: $("account").value, mode: selectedMode(),
-    conversation: selectedMode() === "conversation" ? $("conversation").value : "",
-    start: $("start").value, end: $("end").value, limit: "50",
-  };
+  const query = append ? state.query : { ...currentSelection(), limit: "50" };
   state.controller?.abort();
   const controller = new AbortController();
   state.controller = controller;
@@ -206,6 +209,7 @@ async function loadCatalog() {
     $("error").hidden = false;
   } finally {
     $("refresh").disabled = false;
+    document.dispatchEvent(new Event("digest-data-refresh"));
   }
 }
 

@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-12",
+  "scope": "local filehelper test messages only",
+  "mode": "offline",
+  "source_messages": 9,
+  "text_messages": 8,
+  "unparsed_messages": 1,
+  "batches": 1,
+  "all_citations_resolve": true,
+  "external_model_requests": 0,
+  "private_result_saved": true,
+  "database_bytes_unchanged": true,
+  "model_transport_verification": "synthetic loopback HTTP server",
+  "real_model_quality_verified": false,
+  "ui_control_used": false
+}
