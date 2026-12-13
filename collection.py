@@ -93,16 +93,21 @@ class CollectionSettings:
         return data
 
 
-def collect_configured(source, store, settings, on_error=None):
+def collect_configured(source, store, settings, on_error=None, *, expected=None):
     from collector import collect_once
     plan = load_json(settings.plan_path)
     if not plan:
         raise CollectionError("尚未保存采集范围，请先在工作台扫描并保存。")
+    if expected is not None and expected != plan:
+        raise CollectionError("Scope changed")
     with source.session() as session:
         catalog = session.discover()
         atomic_json(settings.catalog_path, catalog)
         names = settings.resolve(plan, catalog)
-        return collect_once(session, store, names, on_error=on_error)
+        result = collect_once(session, store, names, on_error=on_error)
+        if expected is not None:
+            result["included"] = names
+        return result
 
 
 class CollectionService:
@@ -129,10 +134,11 @@ class CollectionService:
                     catalog = session.discover()
                 atomic_json(self.settings.catalog_path, catalog)
                 return self.settings.status()
-            if operation == "collect":
+            if operation in ("collect", "daily"):
                 from message_store import MessageStore
                 with MessageStore(self.settings.private / "messages.sqlite3") as store:
-                    return collect_configured(self._source(), store, self.settings)
+                    return collect_configured(self._source(), store, self.settings,
+                                              expected=values if operation == "daily" else None)
             raise CollectionError("未知操作。")
         finally:
             self.lock.release()

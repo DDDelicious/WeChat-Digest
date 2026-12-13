@@ -81,6 +81,52 @@
     if (!result.groups.length) target.append(node("p", "当前范围没有可整理的文本消息。", "field-note"));
     target.hidden = false;
   }
+  function showDaily(data, reset) {
+    if (reset) {
+      el("daily-enabled").checked = data.enabled;
+      el("daily-at").value = data.at;
+      el("daily-save").disabled = false;
+    }
+    el("daily-label").textContent = data.enabled ? `每天 ${data.at} · ${data.status}` : data.status;
+    el("daily-status").textContent = data.enabled
+      ? `${data.status} · 待执行日期 ${data.due}，北京时间 ${data.at}` : data.status;
+    if (data.oversized?.length) {
+      el("daily-status").textContent += ` · 以下日期超限未生成，请分时段手动整理：${data.oversized.join("、")}`;
+    }
+    const list = el("daily-reports");
+    const previous = list.value;
+    list.replaceChildren(...data.reports.map(key => new Option(`${key.slice(0, 10)} · 范围 ${key.slice(11, 17)}`, key)));
+    if (data.reports.includes(previous)) list.value = previous;
+    if (!list.length) list.add(new Option("暂无日报", ""));
+    el("daily-open").disabled = !list.value;
+  }
+  let loadingDaily = false;
+  async function daily(value, reset = false) {
+    if (loadingDaily) return;
+    loadingDaily = true;
+    el("daily-save").disabled = true;
+    try { showDaily(await request("/api/daily", value), reset); }
+    catch (error) { el("daily-status").textContent = error.message; }
+    finally { loadingDaily = false; el("daily-save").disabled = false; }
+  }
+  el("daily-form").addEventListener("submit", event => {
+    event.preventDefault();
+    daily({enabled: el("daily-enabled").checked, at: el("daily-at").value}, true);
+  });
+  el("daily-refresh").addEventListener("click", () => daily(undefined, true));
+  el("daily-open").addEventListener("click", async () => {
+    try {
+      const report = await request("/api/daily/" + encodeURIComponent(el("daily-reports").value));
+      if (running) throw new Error("请等待当前生成任务完成。");
+      clearPlan();
+      render(report);
+      status("正在查看历史日报，查询列表仍保留原筛选条件。");
+      el("digest-result").focus();
+    } catch (error) { el("daily-status").textContent = error.message; }
+  });
+  daily(undefined, true);
+  setInterval(() => { if (!document.hidden && el("daily-panel").open) daily(); }, 30000);
+
   async function poll(jobId) {
     running = true; el("digest-prepare").disabled = true; el("digest-generate").disabled = true;
     sessionStorage.setItem("digest-job", jobId);

@@ -1,0 +1,135 @@
+"""Opt-in Beijing daily reports. No model configuration or client is loaded."""
+from contextlib import closing, contextmanager
+from datetime import date, datetime, timedelta
+import hashlib
+import json
+import re
+import sqlite3
+import threading
+
+from collection import CollectionError, atomic_json, load_json
+from digest import SnapshotTooLarge, build_result, make_batches, read_snapshot
+from message_query import BEIJING
+from message_store import utc_now
+
+
+DAY = timedelta(days=1)
+
+
+def scope_id(plan):
+    return hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
+
+
+class Daily:
+    def __init__(self, reader, collection):
+        self.reader = reader
+        self.collection = collection
+        self.root = reader.path.parent
+        self.path = self.root / "daily.json"
+        self.folder = self.root / "daily"
+        self.stop = threading.Event()
+
+    @contextmanager
+    def exclusive(self):
+        # A dedicated lock DB avoids blocking message ingestion across app instances.
+        self.root.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.root / "daily-lock.sqlite3", timeout=0)) as db:
+            try:
+                db.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as exc:
+                raise CollectionError("日报正在执行，请稍后重试。") from exc
+            yield
+
+    def plan(self):
+        return load_json(self.collection.settings.plan_path)
+
+    def configure(self, enabled, at, now=None):
+        if type(enabled) is not bool or not isinstance(at, str) or not re.fullmatch(
+                r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", at):
+            raise CollectionError("请设置有效的北京时间。")
+        with self.exclusive():
+            plan = self.plan() if enabled else None
+            if enabled and not plan:
+                raise CollectionError("请先保存采集范围。")
+            now = (now or datetime.now(BEIJING)).astimezone(BEIJING)
+            old = load_json(self.path) or {}
+            scope = scope_id(plan)
+            due = old["due"] if old.get("scope") == scope and old.get("enabled") else str(now.date())
+            atomic_json(self.path, dict(version=1, enabled=enabled, at=at, scope=scope,
+                                        due=due, oversized=old.get("oversized", []) if old.get("scope") == scope else [],
+                                        status="等待执行" if enabled else "已关闭"))
+        return self.status()
+
+    def status(self):
+        state = load_json(self.path) or dict(enabled=False, at="08:00", status="未开启")
+        reports = sorted((p.stem for p in self.folder.glob("*.json")
+                          if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-f0-9]{64}", p.stem)), reverse=True)
+        return {**state, "reports": reports}
+
+    def report(self, key):
+        if key not in self.status()["reports"]:
+            raise CollectionError("未找到该日报。")
+        result = load_json(self.folder / (key + ".json"))
+        if not result or "sources" not in result:
+            raise CollectionError("无法读取日报。")
+        return result
+
+    def tick(self, now=None):
+        now = (now or datetime.now(BEIJING)).astimezone(BEIJING)
+        if not self.path.exists():
+            return
+        with self.exclusive():
+            state = load_json(self.path)
+            if not state["enabled"]:
+                return
+            due = date.fromisoformat(state["due"])
+            if now < datetime.fromisoformat(f"{due}T{state['at']}").replace(tzinfo=BEIJING):
+                return
+            if now.timestamp() < state.get("retry", 0):
+                return
+            try:
+                plan = self.plan()
+                if not plan or scope_id(plan) != state["scope"]:
+                    state.update(enabled=False, status="采集范围已变更，请重新开启日报。")
+                else:
+                    self.generate(state, plan, due)
+            except SnapshotTooLarge:
+                # A fixed snapshot limit cannot be resolved by repeated source reads.
+                state.setdefault("oversized", []).append(str(due - DAY))
+                state.update(status="当日消息超限，请按时段手动整理。", due=str(due + DAY))
+                state.pop("retry", None)
+            except Exception:
+                state.update(status="生成失败，15 分钟后重试。请检查微信登录、采集范围和本地存储。",
+                             retry=now.timestamp() + 900)
+            atomic_json(self.path, state)
+
+    def generate(self, state, plan, due):
+        day = due - DAY
+        path = self.folder / f"{day}-{state['scope']}.json"
+        if not path.exists():
+            state.update(status=f"正在采集并整理 {day} 的消息")
+            atomic_json(self.path, state)
+            collected = self.collection.perform("daily", plan)
+            if collected["status"] != "ok":
+                raise CollectionError("Incomplete collection")
+            selection = dict(account=plan["account"], mode="all", conversation="",
+                             start=f"{day}T00:00", end=f"{due}T00:00")
+            messages, window = read_snapshot(self.reader, selection, included=collected["included"])
+            self.collection.settings.decorate({"messages": messages}, plan["account"])
+            sources, batches = make_batches(messages)
+            result = build_result(dict(config={"mode": "offline"}, selection=selection, range=window,
+                                       sources=sources, batches=batches, prepared_at=utc_now()),
+                                  None, lambda _: None)
+            atomic_json(path, result)
+        else:
+            self.report(path.stem)  # Recover after a crash between the two atomic writes.
+        state.update(due=str(due + DAY), status=f"{day} 日报已保存")
+        state.pop("retry", None)
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                self.tick()
+            except (CollectionError, OSError, sqlite3.Error, ValueError, KeyError, TypeError):
+                print("Daily schedule unavailable or busy; retrying in 30s.", flush=True)
+            self.stop.wait(30)

@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import secrets
 import traceback
+import threading
+from daily import Daily
 from urllib.parse import parse_qs, urlsplit
 
 from message_query import MessageQuery, QueryChanged, QueryError, StorageUnavailable
@@ -26,6 +28,7 @@ class QueryServer(ThreadingHTTPServer):
         self.reader = reader
         self.collection = collection or CollectionService(reader.path.parent)
         self.digest = digest or DigestService(reader, reader.path.parent)
+        self.daily = Daily(reader, self.collection)
         self.token = secrets.token_hex(32)
         self.web = ROOT / "web"
         super().__init__(address, QueryHandler)
@@ -105,6 +108,10 @@ class QueryHandler(BaseHTTPRequestHandler):
                 return
             if url.path == "/api/catalog":
                 self._json(200, self.server.collection.settings.decorate(self.server.reader.catalog()))
+            elif url.path == "/api/daily":
+                self._json(200, self.server.daily.status())
+            elif url.path.startswith("/api/daily/"):
+                self._json(200, self.server.daily.report(url.path[len("/api/daily/"):]))
             elif url.path == "/api/source/status":
                 self._json(200, self.server.collection.settings.status())
             elif url.path == "/api/model/settings":
@@ -153,7 +160,7 @@ class QueryHandler(BaseHTTPRequestHandler):
             self._json(500, {"error": "查询暂时失败，诊断已留在本机私有目录。"})
 
     def do_POST(self):
-        paths = {"/api/source/scan": "scan", "/api/source/plan": "save", "/api/source/collect": "collect"}
+        paths = {"/api/daily": "daily", "/api/source/scan": "scan", "/api/source/plan": "save", "/api/source/collect": "collect"}
         paths.update({"/api/model/settings": "model", "/api/digest/preview": "preview", "/api/digest/generate": "generate"})
         if self.path not in paths:
             self._discard_small_body()
@@ -173,7 +180,7 @@ class QueryHandler(BaseHTTPRequestHandler):
             values = json.loads(raw) if size else {}
             if not isinstance(values, dict):
                 raise ValueError
-            expected = {"save": {"account", "catalog_id", "mode", "conversations"},
+            expected = {"daily": {"enabled", "at"}, "save": {"account", "catalog_id", "mode", "conversations"},
                         "model": {"mode", "base_url", "model", "api_key", "clear_key"},
                         "preview": {"selection"}, "generate": {"plan_id", "allow_remote"}}
             if set(values) != expected.get(paths[self.path], set()):
@@ -184,7 +191,9 @@ class QueryHandler(BaseHTTPRequestHandler):
             return
         try:
             operation = paths[self.path]
-            if operation == "model":
+            if operation == "daily":
+                self._json(200, self.server.daily.configure(**values))
+            elif operation == "model":
                 self._json(200, self.server.digest.settings.save(**values))
             elif operation == "preview":
                 self._json(200, self.server.digest.prepare(values["selection"]))
@@ -220,7 +229,13 @@ def main(argv=None) -> int:
     try:
         with QueryServer(("127.0.0.1", args.port), MessageQuery(ROOT / ".private/messages.sqlite3")) as server:
             print(f"WeChat Digest: {server.origin}  (Ctrl+C to stop)", flush=True)
-            server.serve_forever()
+            worker = threading.Thread(target=server.daily.run, daemon=True)
+            worker.start()
+            try:
+                server.serve_forever()
+            finally:
+                server.daily.stop.set()
+                worker.join(timeout=10)
     except KeyboardInterrupt:
         return 0
     except OSError as error:

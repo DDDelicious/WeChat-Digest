@@ -133,7 +133,7 @@ class MessageQuery:
             raise QueryError("分页凭据已失效，请重新查询。") from error
 
     def query(self, *, account: str, mode: str, start: str, end: str,
-              conversation: str = "", limit: int = 50, cursor: str = "") -> dict:
+              conversation: str = "", limit: int = 50, cursor: str = "", included=None) -> dict:
         if not account:
             raise QueryError("请选择一个账号；不同账号不会合并查询。")
         if mode not in ("all", "conversation"):
@@ -146,9 +146,9 @@ class MessageQuery:
         if lower >= upper:
             raise QueryError("结束时间必须晚于开始时间。")
         scope = hashlib.sha256(json.dumps(
-            [account, mode, conversation, lower, upper], separators=(",", ":")).encode()).hexdigest()
+            [account, mode, conversation, lower, upper, included], separators=(",", ":")).encode()).hexdigest()
         with self._read() as db:
-            if not db.execute("SELECT 1 FROM messages WHERE account=? LIMIT 1", (account,)).fetchone():
+            if included is None and not db.execute("SELECT 1 FROM messages WHERE account=? LIMIT 1", (account,)).fetchone():
                 raise QueryError("所选账号尚无已采集消息，请刷新会话列表。")
             if conversation and not db.execute(
                     "SELECT 1 FROM messages WHERE account=? AND conversation=? LIMIT 1",
@@ -159,6 +159,9 @@ class MessageQuery:
             if conversation:
                 selection += " AND conversation=?"
                 parameters.append(conversation)
+            if included is not None:
+                selection += " AND conversation IN (SELECT value FROM json_each(?))"
+                parameters.append(json.dumps(included))
             # Invalidate paging only when messages changed, not on an unchanged poll.
             revision = db.execute(
                 f"SELECT COALESCE(MAX(id),0) FROM collection_history WHERE {selection} "

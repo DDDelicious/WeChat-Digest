@@ -17,16 +17,20 @@ BATCH_CHARACTERS = 6000
 MAX_BATCHES = 60
 
 
-def read_snapshot(reader, selection):
+class SnapshotTooLarge(DigestError):
+    pass
+
+
+def read_snapshot(reader, selection, **filters):
     if not isinstance(selection, dict) or set(selection) != {"account", "mode", "conversation", "start", "end"}:
         raise DigestError("摘要查询条件不完整，请重新选择范围。")
     if any(not isinstance(value, str) for value in selection.values()):
         raise DigestError("摘要查询条件无效，请重新选择范围。")
     messages, cursor, total = [], "", None
     while True:
-        page = reader.query(**selection, limit=200, cursor=cursor)
+        page = reader.query(**selection, **filters, limit=200, cursor=cursor)
         if page["total"] > MAX_MESSAGES:
-            raise DigestError(f"本次最多处理 {MAX_MESSAGES} 条消息，请缩小时间范围。")
+            raise SnapshotTooLarge(f"本次最多处理 {MAX_MESSAGES} 条消息，请缩小时间范围。")
         total = page["total"]
         messages.extend(page["messages"])
         cursor = page["next_cursor"]
@@ -35,7 +39,7 @@ def read_snapshot(reader, selection):
     if len(messages) != total:
         raise DigestError("读取期间消息已变化，请重新准备摘要。")
     if sum(len(m["content"]) for m in messages) > MAX_CHARACTERS:
-        raise DigestError("本次消息正文过长，请缩小时间范围。")
+        raise SnapshotTooLarge("本次消息正文过长，请缩小时间范围。")
     return messages, page["range"]
 
 
@@ -135,28 +139,11 @@ class DigestService:
 
     def _run(self, job_id, plan):
         try:
-            groups = []
-            client = self.client_factory(plan["config"]) if plan["config"]["mode"] == "model" else None
-            for index, batch in enumerate(plan["batches"], 1):
-                if client:
-                    items = client.summarize(batch["messages"])
-                else:
-                    items = [{"kind": "original", "text": m["text"][:120] + ("…" if len(m["text"]) > 120 else ""),
-                              "evidence": [m["ref"]]} for m in batch["messages"]]
-                groups.append({"conversation": batch["conversation"], "batch": index,
-                               "title": plan["sources"][batch["messages"][0]["ref"]]["conversation_title"],
-                               "start": batch["messages"][0]["time"], "end": batch["messages"][-1]["time"],
-                               "items": items})
+            def progress(index):
                 with self.lock:
                     self.jobs[job_id]["completed_batches"] = index
-            result = {"version": 1, "mode": plan["config"]["mode"], "created_at": utc_now(),
-                      "account": plan["selection"]["account"],
-                      "prepared_at": plan["prepared_at"], "range": plan["range"],
-                      "message_count": len(plan["sources"]),
-                      "unparsed_messages": sum(m["kind"] not in (1, 10000) for m in plan["sources"].values()),
-                      "groups": groups, "sources": plan["sources"],
-                      "note": "各批次独立整理，跨批次变更尚未自动合并；请核对原文。" if client else
-                      "离线原文摘录，未调用模型；不代表智能摘要。"}
+
+            result = build_result(plan, self.client_factory, progress)
             atomic_json(self.private / "digests" / (job_id + ".json"), result)
             with self.lock:
                 self.jobs[job_id].update(status="completed", result=result)
@@ -164,3 +151,28 @@ class DigestService:
             text = str(error) if isinstance(error, DigestError) else "生成失败，请检查本机配置后重试。"
             with self.lock:
                 self.jobs[job_id].update(status="failed", error=text)
+
+
+def build_result(plan, client_factory, progress):
+    groups = []
+    client = client_factory(plan["config"]) if plan["config"]["mode"] == "model" else None
+    for index, batch in enumerate(plan["batches"], 1):
+        if client:
+            items = client.summarize(batch["messages"])
+        else:
+            items = [{"kind": "original", "text": m["text"][:120] + ("…" if len(m["text"]) > 120 else ""),
+                      "evidence": [m["ref"]]} for m in batch["messages"]]
+        groups.append({"conversation": batch["conversation"], "batch": index,
+                       "title": plan["sources"][batch["messages"][0]["ref"]]["conversation_title"],
+                       "start": batch["messages"][0]["time"], "end": batch["messages"][-1]["time"],
+                       "items": items})
+        progress(index)
+    result = {"version": 1, "mode": plan["config"]["mode"], "created_at": utc_now(),
+              "account": plan["selection"]["account"],
+              "prepared_at": plan["prepared_at"], "range": plan["range"],
+              "message_count": len(plan["sources"]),
+              "unparsed_messages": sum(m["kind"] not in (1, 10000) for m in plan["sources"].values()),
+              "groups": groups, "sources": plan["sources"],
+              "note": "各批次独立整理，跨批次变更尚未自动合并；请核对原文。" if client else
+              "离线原文摘录，未调用模型；不代表智能摘要。"}
+    return result

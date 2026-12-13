@@ -50,6 +50,25 @@ class AppTests(unittest.TestCase):
         params.update(overrides)
         return "/api/messages?" + urlencode(params)
 
+    def test_daily_settings_and_history_are_private(self):
+        from collection import atomic_json
+        path = "/api/daily"
+        self.assertEqual(self.request(path, authenticated=False)[0], 403)
+        self.assertFalse(json.loads(self.request(path)[2])["enabled"])
+        opts = dict(method="POST", headers={"Content-Type": "application/json"},
+                    body=json.dumps(dict(enabled=True, at="08:00")))
+        self.assertEqual(self.request(path, **opts)[0], 400)
+        atomic_json(self.server.collection.settings.plan_path,
+                    dict(version=1, account="synthetic-account", mode="selected", conversations=["filehelper"]))
+        self.assertEqual(self.request(path, authenticated=False, **opts)[0], 403)
+        self.assertTrue(json.loads(self.request(path, **opts)[2])["enabled"])
+        self.assertEqual(self.request(path + "/../collection")[0], 400)
+        key = "2026-12-12-" + "a" * 64
+        atomic_json(self.server.daily.folder / (key + ".json"), dict(version=1, sources={}))
+        self.assertEqual(json.loads(self.request(path)[2])["reports"], [key])
+        self.assertEqual(self.request(path + "/" + key, authenticated=False)[0], 403)
+        self.assertEqual(self.request(path + "/" + key)[0], 200)
+
     def test_home_and_assets_are_local_and_uncached(self):
         status, headers, body = self.request("/", authenticated=False)
         self.assertEqual(status, 200)
