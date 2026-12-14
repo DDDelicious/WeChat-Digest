@@ -161,7 +161,7 @@ class QueryHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         paths = {"/api/daily": "daily", "/api/source/scan": "scan", "/api/source/plan": "save", "/api/source/collect": "collect"}
-        paths.update({"/api/model/settings": "model", "/api/digest/preview": "preview", "/api/digest/generate": "generate"})
+        paths.update({"/api/brief": "brief", "/api/model/settings": "model", "/api/digest/preview": "preview", "/api/digest/generate": "generate"})
         if self.path not in paths:
             self._discard_small_body()
             self._json(405, {"error": "此接口不提供写入操作。"})
@@ -182,7 +182,7 @@ class QueryHandler(BaseHTTPRequestHandler):
                 raise ValueError
             expected = {"daily": {"enabled", "at"}, "save": {"account", "catalog_id", "mode", "conversations"},
                         "model": {"mode", "base_url", "model", "api_key", "clear_key"},
-                        "preview": {"selection"}, "generate": {"plan_id", "allow_remote"}}
+                        "brief": {"selection"}, "preview": {"selection"}, "generate": {"plan_id", "allow_remote"}}
             if set(values) != expected.get(paths[self.path], set()):
                 raise ValueError
         except (ValueError, UnicodeError):
@@ -195,6 +195,8 @@ class QueryHandler(BaseHTTPRequestHandler):
                 self._json(200, self.server.daily.configure(**values))
             elif operation == "model":
                 self._json(200, self.server.digest.settings.save(**values))
+            elif operation == "brief":
+                self._json(200, self.server.digest.brief(values["selection"]))
             elif operation == "preview":
                 self._json(200, self.server.digest.prepare(values["selection"]))
             elif operation == "generate":

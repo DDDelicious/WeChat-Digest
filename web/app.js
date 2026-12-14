@@ -30,7 +30,7 @@ async function api(path, signal) {
 function busy(value) {
   state.busy = value;
   $("submit").disabled = value;
-  $("submit").firstChild.textContent = value ? "正在查询… " : "查询消息 ";
+  $("submit").firstChild.textContent = value ? "正在查询… " : "查看简报 ";
   $("load-more").disabled = value;
   $("results").setAttribute("aria-busy", String(value));
 }
@@ -41,8 +41,13 @@ function invalidate() {
   state.query = null;
   state.cursor = null;
   $("load-more").hidden = true;
-  if (state.shown) $("results-title").textContent = "上次查询结果";
-  $("notice").textContent = "筛选条件已修改，请点击查询消息。";
+  $("auto-brief").hidden = $("originals").hidden = $("digest-result").hidden = true;
+  $("auto-brief").replaceChildren();
+  $("brief-back").hidden = true;
+  $("digest-status").textContent = "";
+  $("results-title").textContent = "请选择范围";
+  $("range-caption").textContent = $("shown-count").textContent = "";
+  $("notice").textContent = "筛选条件已修改，请点击查看简报。";
   document.dispatchEvent(new Event("digest-selection-change"));
   busy(false);
 }
@@ -136,6 +141,10 @@ async function runQuery(append = false) {
   $("notice").textContent = "正在读取本地消息…";
   busy(true);
   if (!append) {
+    $("auto-brief").hidden = $("originals").hidden = $("digest-result").hidden = true;
+    $("auto-brief").replaceChildren();
+    $("brief-back").hidden = true;
+    $("originals").open = false;
     state.query = query;
     state.cursor = null;
     state.shown = 0;
@@ -152,13 +161,33 @@ async function runQuery(append = false) {
     appendMessages(data.messages);
     state.shown += data.messages.length;
     state.cursor = data.next_cursor;
-    $("results-title").textContent = `共 ${data.total} 条消息`;
-    $("shown-count").textContent = `已显示 ${state.shown} 条`;
+    $("originals").hidden = !data.total;
+    $("raw-label").textContent = `查看查询原文 · 已加载 ${state.shown} / ${data.total} 条`;
+    if (append) { $("notice").textContent = ""; return; }
+    $("results-title").textContent = data.total ? "正在提取重点…" : "暂无消息";
     const account = state.accounts.find((item) => item.id === query.account);
     const scope = query.mode === "all" ? "全部已采集会话" : account?.conversations.find((item) => item.conversation === query.conversation)?.title;
     $("range-caption").textContent = `${account?.label || "所选账号"} · ${scope || "单个会话"} · ${data.range.start.slice(0, 19).replace("T", " ")} 至 ${data.range.end_exclusive.slice(0, 19).replace("T", " ")}（不含结束时间）`;
     $("notice").textContent = "";
     $("load-more").hidden = !state.cursor;
+    if (data.total) {
+      const { limit, ...selection } = query;
+      try {
+        const response = await fetch("/api/brief", { method: "POST", signal: controller.signal,
+          headers: { "Content-Type": "application/json", "X-Digest-Token": token },
+          body: JSON.stringify({ selection }) });
+        const report = await response.json();
+        if (request !== state.request) return;
+        if (!response.ok) throw new Error(report.error || "请稍后重试");
+        $("results-title").textContent = `${report.brief.items.length} 条重点`;
+        $("shown-count").textContent = `${report.brief.conversations} 个会话 · ${report.message_count} 条消息`;
+        document.dispatchEvent(new CustomEvent("brief-ready", { detail: report }));
+      } catch (error) {
+        if (request !== state.request) return;
+        $("results-title").textContent = "简报暂不可用";
+        $("notice").textContent = error.message + " 仍可展开查询原文。";
+      }
+    }
     if (!data.total) setEmpty("这个范围内没有已采集消息", "可以扩大时间范围；尚未采集的会话，需要先在采集器中启用。");
   } catch (error) {
     if (error.name === "AbortError" || request !== state.request) return;
@@ -200,7 +229,7 @@ async function loadCatalog() {
       $("results-title").textContent = "等待采集消息";
       $("shown-count").textContent = "";
       $("range-caption").textContent = "";
-      setEmpty("还没有已采集的消息", "先运行 collector.py。采集完成后点击刷新列表，无需导入聊天记录。");
+      setEmpty("还没有已采集的消息", "展开上方设置，保存采集范围并点击「采集一轮」。");
     } else if ($("account").value) await runQuery();
     else $("notice").textContent = "请选择一个账号；不同账号的消息分别查询。";
   } catch (error) {

@@ -62,6 +62,17 @@ class DailyTests(unittest.TestCase):
                          [m.sent_at for m in self.rows[1:3]])
         self.assertEqual(self.calls, ["a"])
 
+    def test_daily_uses_rules_and_upgrades_old_reports_in_memory(self):
+        self.rows = [message(1, self.rows[1].sent_at, "今晚截止，请提交作业。")]
+        self.daily.tick(self.now)
+        report = self.latest()
+        self.assertEqual(report["brief"]["items"][0]["kind"], "urgent")
+        brief = report.pop("brief")
+        path = self.daily.folder / (self.daily.status()["reports"][0] + ".json")
+        atomic_json(path, report)
+        self.assertEqual(self.latest()["brief"], brief)
+        self.assertNotIn("brief", load_json(path))
+
     def test_all_uses_fresh_catalog(self):
         self.plan.update(mode="all", conversations=[])
         atomic_json(self.service.settings.plan_path, self.plan)

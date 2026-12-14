@@ -8,6 +8,7 @@ import sqlite3
 import threading
 
 from collection import CollectionError, atomic_json, load_json
+from brief import summarize
 from digest import SnapshotTooLarge, build_result, make_batches, read_snapshot
 from message_query import BEIJING
 from message_store import utc_now
@@ -72,6 +73,8 @@ class Daily:
         result = load_json(self.folder / (key + ".json"))
         if not result or "sources" not in result:
             raise CollectionError("无法读取日报。")
+        if "brief" not in result:
+            result["brief"] = summarize(result["sources"])
         return result
 
     def tick(self, now=None):

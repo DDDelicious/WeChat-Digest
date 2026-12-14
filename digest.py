@@ -7,6 +7,7 @@ import secrets
 import threading
 import time
 
+from brief import summarize
 from collection import CollectionSettings, atomic_json
 from message_store import utc_now
 from model_client import ChatClient, DigestError, ModelSettings, endpoint_info
@@ -82,6 +83,14 @@ class DigestService:
         self.lock = threading.RLock()
         self.plans = OrderedDict()
         self.jobs = OrderedDict()
+
+    def brief(self, selection):
+        messages, window = read_snapshot(self.reader, selection)
+        CollectionSettings(self.private).decorate({"messages": messages}, selection["account"])
+        sources = {f"m{i}": message for i, message in enumerate(messages, 1)}
+        return {"mode": "offline", "range": window, "account": selection["account"],
+                "message_count": len(messages), "brief": summarize(sources), "sources": sources,
+                "unparsed_messages": sum(m["kind"] not in (1, 10000) for m in messages)}
 
     def prepare(self, selection):
         config = self.settings.read()
@@ -160,8 +169,7 @@ def build_result(plan, client_factory, progress):
         if client:
             items = client.summarize(batch["messages"])
         else:
-            items = [{"kind": "original", "text": m["text"][:120] + ("…" if len(m["text"]) > 120 else ""),
-                      "evidence": [m["ref"]]} for m in batch["messages"]]
+            items = []
         groups.append({"conversation": batch["conversation"], "batch": index,
                        "title": plan["sources"][batch["messages"][0]["ref"]]["conversation_title"],
                        "start": batch["messages"][0]["time"], "end": batch["messages"][-1]["time"],
@@ -172,7 +180,8 @@ def build_result(plan, client_factory, progress):
               "prepared_at": plan["prepared_at"], "range": plan["range"],
               "message_count": len(plan["sources"]),
               "unparsed_messages": sum(m["kind"] not in (1, 10000) for m in plan["sources"].values()),
-              "groups": groups, "sources": plan["sources"],
-              "note": "各批次独立整理，跨批次变更尚未自动合并；请核对原文。" if client else
-              "离线原文摘录，未调用模型；不代表智能摘要。"}
+              "brief": summarize(plan["sources"], groups if client else None),
+              "groups": groups if client else [], "sources": plan["sources"],
+              "note": "模型按批提炼，变更与责任人请核对原文。" if client else
+              "本地规则筛选，可能遗漏或误判。"}
     return result

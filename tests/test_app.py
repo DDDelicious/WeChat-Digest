@@ -185,6 +185,28 @@ class AppTests(unittest.TestCase):
         self.assertEqual(self.request("/api/source/plan", method="POST",
                                       headers={"Content-Type": "application/json"}, body="{}")[0], 400)
 
+    def test_brief_is_private_and_uses_all_pages_without_model_or_saved_job(self):
+        with MessageStore(self.path) as store:
+            stamp = parse_time("2026-12-09T14:00")
+            store.ingest("synthetic-account", "lab", [message(i, stamp+i, "收到") for i in range(1, 240)]
+                         + [message(240, stamp+240, "请提交实验报告。")])
+        self.server.digest.settings.save(mode="model", base_url="https://example.org/v1",
+                                         model="synthetic", api_key="never-send")
+        selection = dict(account="synthetic-account", mode="conversation", conversation="lab",
+                         start="2026-12-09T00:00", end="2026-12-10T00:00")
+        opts = dict(method="POST", headers={"Content-Type": "application/json"},
+                    body=json.dumps({"selection": selection}))
+        self.assertEqual(self.request("/api/brief", authenticated=False, **opts)[0], 403)
+        code, _, body = self.request("/api/brief", **opts)
+        self.assertEqual(code, 200)
+        result = json.loads(body)
+        self.assertEqual(result["mode"], "offline")
+        self.assertEqual(result["brief"]["items"][0]["evidence"], ["m240"])
+        self.assertEqual(result["brief"]["folded"], 239)
+        self.assertNotIn(b"never-send", body)
+        self.assertFalse(self.server.digest.plans)
+        self.assertFalse((self.path.parent / "digests").exists())
+
     def test_offline_digest_preview_generate_and_poll(self):
         headers = {"Content-Type": "application/json"}
         selection = dict(account="synthetic-account", mode="all", conversation="",

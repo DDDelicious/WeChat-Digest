@@ -7,3 +7,35 @@
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .setup-panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:24px;padding:16px 24px}.setup-panel>summary{cursor:pointer;font-size:14px;font-weight:600}.setup-panel>summary .muted{font-size:12px;font-weight:400;margin-left:12px}.setup-body{padding-top:16px;max-width:900px}.setup-copy{font-size:13px;color:var(--muted);margin:0 0 16px}.secondary-button{padding:8px 16px;border:1px solid var(--line);background:var(--tint);border-radius:6px;color:var(--accent);font-size:13px}.secondary-button:hover{border-color:#9dbfae}.setup-body .mode-group{margin-top:20px}.setup-actions{display:flex;gap:12px;flex-wrap:wrap}.source-list{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:6px;margin-top:12px;padding:8px 12px}.source-option{display:flex;align-items:flex-start;gap:8px;padding:8px 0;font-size:13px;overflow-wrap:anywhere}.source-option input{accent-color:var(--accent);flex-shrink:0;margin-top:5px}.setup-panel input[type=search]{min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:6px;max-width:420px}.setup-body .notice{overflow-wrap:anywhere}@media(max-width:640px){.setup-panel{padding:16px}.setup-panel>summary .muted{display:block;margin:4px 0 0}}
 .setup-body .field{max-width:600px;margin-bottom:16px}.digest-controls{padding:16px 0;border-bottom:1px solid var(--line)}.digest-result{background:#f7faf7;border:1px solid var(--line);border-radius:8px;margin:20px 0;padding:20px}.digest-result h3{margin:0;font-size:18px}.digest-result h4{font-size:14px;margin:24px 0 8px;overflow-wrap:anywhere}.digest-item{padding:12px 0;border-bottom:1px solid var(--line)}.digest-item>p,.digest-item blockquote>p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-size:14px}.digest-kind{font-size:12px;color:var(--accent);font-weight:600}.digest-item details{font-size:12px;color:var(--muted)}.digest-item details>summary{cursor:pointer}.digest-item blockquote{margin:12px 0 0;padding:4px 12px;border-left:2px solid #b8cfc1;color:var(--ink)}#digest-preview-text,#digest-status{overflow-wrap:anywhere}@media(max-width:640px){.digest-result{padding:16px}.digest-item>p,.digest-item blockquote>p{font-size:15px}}
+
+@media(max-width:640px){
+  .workspace{display:flex;flex-direction:column}
+  .workspace>*{width:100%}
+  .results{order:-1;min-height:0}
+}
+/* Keep the first screen focused on decisions, with source text one disclosure away. */
+.settings{margin-bottom:20px;border-block:1px solid var(--line)}
+.settings>summary,#originals>summary{cursor:pointer;color:var(--accent);font-size:14px;font-weight:600;padding:14px 0}
+.settings .setup-panel{margin-bottom:12px}
+summary:focus-visible{outline:3px solid #578cbd;outline-offset:2px}
+.results{min-width:0}
+.results-heading h2{font-size:24px;line-height:1.35}
+.brief-nav{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0 8px}
+.brief-nav button{border:1px solid var(--line);border-radius:6px;padding:6px 10px;background:white;font-size:13px;color:var(--ink)}
+.brief-nav button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.brief-nav button:hover{border-color:var(--accent)}
+section[data-kind]{--tone:var(--accent);margin:24px 0}
+section[data-kind=urgent]{--tone:#a33727}
+section[data-kind=change]{--tone:#905410}
+section[data-kind=uncertain]{--tone:#405995}
+section[data-kind] h4{font-size:14px;color:var(--tone);margin:0;border-left:3px solid var(--tone);padding-left:10px;line-height:1.3}
+section[data-kind] .digest-item>p{font-size:16px;margin:0 0 6px;line-height:1.6;font-weight:500}
+.digest-item summary{overflow-wrap:anywhere;color:#52665e}
+.digest-item input{width:16px;height:16px;margin:0 10px 0 0;vertical-align:middle;accent-color:var(--accent)}
+.digest-item.handled>p{text-decoration:line-through;color:var(--muted)}
+.digest-item:has(details[open]){background:var(--bg);padding-inline:12px}
+section[data-kind] .text-button{margin-top:8px}
+.digest-controls{border-top:1px solid var(--line)}
+.notice:empty{margin:0}
+#brief-back{margin-top:12px}
+@media(max-width:640px){.intro{padding-block:20px}.results-heading{flex-wrap:wrap}.settings{margin-bottom:12px}}

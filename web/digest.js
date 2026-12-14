@@ -25,7 +25,8 @@
     el("model-key").value = "";
     el("model-clear-key").checked = false;
     el("model-key-status").textContent = data.has_api_key ? "已保存密钥；页面不会读取其内容。" : "尚未保存密钥。本机服务可不填。";
-    el("model-label").textContent = data.mode === "offline" ? "离线原文整理，无需 API" : `模型摘要 · ${data.model}`;
+    el("model-label").textContent = data.mode === "offline" ? "本地规则简报，无需 API" : `模型摘要 · ${data.model}`;
+    el("digest-prepare").textContent = data.mode === "offline" ? "准备保存规则简报" : "准备生成模型摘要";
     modeFields();
   }
   function clearPlan() {
@@ -53,34 +54,105 @@
     if (className) element.className = className;
     return element;
   }
-  function render(result) {
-    const target = el("digest-result");
-    const account = state.accounts.find((item) => item.id === result.account);
-    target.replaceChildren(node("h3", `已生成：${result.mode === "offline" ? "离线原文整理" : "模型摘要"} · ${account?.label || "生成时所选账号"}`),
-      node("p", `${result.range.start.replace("T", " ")} 至 ${result.range.end_exclusive.replace("T", " ")}（不含结束时间）`, "field-note"),
-      node("p", `${result.message_count} 条来源消息，${result.unparsed_messages} 条媒体内容未解析。${result.note}`, "field-note"));
-    const kinds = { original: "原文摘录", decision: "结论", todo: "待办", change: "变更", uncertain: "待确认", other: "其他" };
-    for (const group of result.groups) {
-      target.append(node("h4", `${group.title || group.conversation} · 批次 ${group.batch}`),
-        node("p", `${group.start.replace("T", " ")} 至 ${group.end.replace("T", " ")}`, "field-note"));
-      if (!group.items.length) target.append(node("p", "本批未提炼事项，可在原文列表中继续查看。", "field-note"));
-      for (const item of group.items) {
-        const article = node("article", undefined, "digest-item");
-        article.append(node("span", kinds[item.kind] || item.kind, "digest-kind"), node("p", item.text));
-        const details = document.createElement("details");
-        details.append(node("summary", `查看原文依据（${item.evidence.length} 条）`));
-        for (const ref of item.evidence) {
-          const evidence = result.sources[ref];
-          const quote = node("blockquote");
-          quote.append(node("p", `${evidence.sent_at_text.replace("T", " ")} · ${evidence.sender}`, "field-note"), node("p", evidence.content));
-          details.append(quote);
-        }
-        article.append(details); target.append(article);
-      }
+  const labels = { urgent: "截止与紧急", change: "安排变更", todo: "待办线索",
+    uncertain: "待确认", decision: "通知与结论", other: "讨论要点" };
+
+  function entry(row, result) {
+    const article = node("article", undefined, "digest-item");
+    const source = result.sources[row.evidence.at(-1)];
+    const title = node("p", row.text);
+    if (["todo", "urgent"].includes(row.kind)) {
+      const check = node("input");
+      check.type = "checkbox";
+      check.setAttribute("aria-label", "标记已处理：" + row.text);
+      const id = "handled:" + result.account + ":" + row.key;
+      try { check.checked = localStorage.getItem(id) === "1"; } catch {}
+      article.classList.toggle("handled", check.checked);
+      check.onchange = () => {
+        article.classList.toggle("handled", check.checked);
+        try { if (check.checked) localStorage.setItem(id, "1"); else localStorage.removeItem(id); }
+        catch { status("无法保存勾选状态，仅本次页面有效。"); }
+      };
+      title.prepend(check);
     }
-    if (!result.groups.length) target.append(node("p", "当前范围没有可整理的文本消息。", "field-note"));
-    target.hidden = false;
+    const details = node("details");
+    details.append(node("summary", `${source.conversation_title} · ${source.sent_at_text.slice(5, 16).replace("T", " ")} · ${row.evidence.length} 条依据`));
+    details.addEventListener("toggle", () => {
+      if (!details.open || details.childElementCount > 1) return;
+      for (const ref of row.evidence) {
+        const evidence = result.sources[ref];
+        const quote = node("blockquote");
+        quote.append(node("p", `${evidence.sent_at_text.slice(0, 19).replace("T", " ")} · ${evidence.sender}`, "field-note"), node("p", evidence.content));
+        details.append(quote);
+      }
+    });
+    article.append(title, details);
+    return article;
   }
+
+  function render(result, target = el("digest-result")) {
+    const { items, folded } = result.brief;
+    target.replaceChildren();
+    if (target.id === "digest-result") {
+      const account = state.accounts.find(item => item.id === result.account);
+      target.append(node("h3", `${result.mode === "offline" ? "已保存的规则简报" : "模型摘要"} · ${items.length} 条重点`),
+        node("p", `${account?.label || "历史账号"} · ${result.range.start.slice(0,16).replace("T", " ")} 至 ${result.range.end_exclusive.slice(0,16).replace("T", " ")}（不含）· ${result.message_count} 条来源`, "field-note"));
+      el("auto-brief").hidden = true;
+      el("brief-back").hidden = !el("auto-brief").childElementCount;
+    }
+    const nav = node("div", undefined, "brief-nav");
+    const body = node("div");
+    target.append(nav, body);
+    const sections = [];
+    function filter(key, title) {
+      const button = node("button", title);
+      button.type = "button";
+      button.dataset.kind = key;
+      button.setAttribute("aria-pressed", String(key === "all"));
+      button.onclick = () => {
+        for (const tab of nav.children) tab.setAttribute("aria-pressed", String(tab === button));
+        for (const section of sections) section.hidden = key !== "all" && key !== section.dataset.kind;
+      };
+      nav.append(button);
+    }
+    if (items.length) filter("all", "全部");
+    else body.append(node("p", "没有提取到明确事项。可展开原文核对，或尝试模型摘要。"));
+    for (const [kind, label] of Object.entries(labels)) {
+      const rows = items.filter(row => row.kind === kind);
+      if (!rows.length) continue;
+      filter(kind, label + " " + rows.length);
+      const section = node("section");
+      section.dataset.kind = kind;
+      section.append(node("h4", label));
+      const more = node("button", undefined, "text-button");
+      more.type = "button";
+      let shown = 0;
+      function expand() {
+        more.remove();
+        for (const row of rows.slice(shown, shown + 4)) section.append(entry(row, result));
+        shown += 4;
+        if (shown < rows.length) {
+          more.textContent = `再看 ${Math.min(4, rows.length - shown)} 条 · 剩余 ${rows.length - shown} 条`;
+          section.append(more);
+        }
+      }
+      more.onclick = expand;
+      expand();
+      sections.push(section);
+      body.append(section);
+    }
+    const note = result.mode === "offline" ? "本地规则筛选，待办不一定由你负责。" : "模型按批提炼，请核对变更和责任人。";
+    target.append(node("p", `${note}未引用 ${folded} 条消息，其中 ${result.unparsed_messages} 条媒体未解析。`, "field-note"));
+    target.hidden = target.id === "auto-brief" && !el("digest-result").hidden;
+    if (target.hidden) el("brief-back").hidden = false;
+  }
+  document.addEventListener("brief-ready", event => render(event.detail, el("auto-brief")));
+  el("brief-back").onclick = () => {
+    el("auto-brief").hidden = false;
+    el("digest-result").hidden = true;
+    el("brief-back").hidden = true;
+    status("");
+  };
   function showDaily(data, reset) {
     if (reset) {
       el("daily-enabled").checked = data.enabled;
@@ -134,7 +206,7 @@
       for (;;) {
         const job = await request(`/api/digest/job?job_id=${encodeURIComponent(jobId)}`);
         status(`生成进度：${job.completed_batches}/${job.total_batches} 批次`);
-        if (job.status === "completed") { render(job.result); status("生成完成，结果已保存在本机。可展开原文核对。"); break; }
+        if (job.status === "completed") { render(job.result); el("digest-result").focus(); status("生成完成，结果已保存在本机。可展开原文核对。"); break; }
         if (job.status === "failed") throw new Error(`已完成 ${job.completed_batches}/${job.total_batches} 批次，本次生成失败：${job.error}`);
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
@@ -144,7 +216,7 @@
   }
   el("digest-prepare").addEventListener("click", async () => {
     if (!el("account").value || !document.getElementById("query-form").reportValidity()) { status("请先选择账号、会话和有效的时间范围。"); return; }
-    clearPlan(); el("digest-result").hidden = true;
+    clearPlan();
     const attempt = generation;
     el("digest-prepare").disabled = true; status("正在准备选定时间范围的消息快照…");
     try {
@@ -155,7 +227,7 @@
       el("digest-consent-label").hidden = !plan.remote;
       el("digest-generate").disabled = !plan.text_messages;
       el("digest-preview").hidden = false;
-      status(plan.mode === "offline" ? "离线模式只做原文摘录，不调用外部模型。" : "请确认服务和范围，再开始生成。各批次独立摘要，跨批次变更需核对原文。");
+      status(plan.mode === "offline" ? "保存本地规则简报，不调用模型。" : "请确认服务和范围，再开始生成。请核对变更和责任人。");
     } catch (error) { status(error.message); }
     finally { el("digest-prepare").disabled = false; }
   });
