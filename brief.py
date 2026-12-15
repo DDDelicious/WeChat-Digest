@@ -2,8 +2,10 @@
 import re
 from hashlib import sha256
 
+from deadlines import deadline
+
 ORDER = ("urgent", "change", "todo", "uncertain", "decision", "other")
-DEADLINE = re.compile(r"截止|截至|最后期限|务必|紧急|尽快|抓紧|限时|(?:前|之前)(?:请|务必)?(?:交|提交|完成|回复|报名|确认|上交|发)")
+DEADLINE = re.compile(r"截止|截至|最晚|不晚于|最后期限|务必|紧急|尽快|抓紧|限时|(?:前|之前)(?:请|务必)?(?:交|提交|完成|回复|报名|确认|上交|发)")
 CHANGE = re.compile(r"改[成为到至]|调整[到为至]|推迟|提前至|延期|取消|变更|更正|以此为准|以这条为准")
 ASK = re.compile(r"待确认|待定|尚未确定|还没定|可能|暂定|是否|能否|[?？]|吗[。！]?$")
 ACTION = re.compile(r"提交|上交|交(?:实验|报告|作业|材料)|请.{0,12}(?:回复|确认|填写|参加|查收|登记|完成|反馈|发送|报名|提供|转发)|记得|需要|待补充|待处理|别忘|补交|报名参加|麻烦|务必")
@@ -106,7 +108,14 @@ def summarize(sources, groups=None):
         covered.update(refs)
         source = sources[refs[-1]]
         identity = f"{source['conversation']}\0{source['id']}\0{item['text']}"
-        rows.append(dict(kind=item["kind"], text=item["text"], evidence=refs,
+        due = None
+        if item["kind"] in ("urgent", "todo", "change"):
+            due = deadline(item["text"], source["sent_at"])
+            if due and groups is not None:
+                # Model text alone must never create a deadline.
+                if deadline(source["content"], source["sent_at"]) != due:
+                    due = None
+        rows.append(dict(kind=item["kind"], due=due, text=item["text"], evidence=refs,
                          key=sha256(identity.encode()).hexdigest(), stamp=item["stamp"]))
     rows.sort(key=lambda row: (ORDER.index(row["kind"]), -row["stamp"]))
     return dict(items=rows, conversations=len({s["conversation"] for s in sources.values()}),

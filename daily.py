@@ -73,7 +73,7 @@ class Daily:
         result = load_json(self.folder / (key + ".json"))
         if not result or "sources" not in result:
             raise CollectionError("无法读取日报。")
-        if "brief" not in result:
+        if "brief" not in result or any("due" not in row for row in result["brief"]["items"]):
             result["brief"] = summarize(result["sources"])
         return result
 

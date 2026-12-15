@@ -54,24 +54,46 @@
     if (className) element.className = className;
     return element;
   }
-  const labels = { urgent: "截止与紧急", change: "安排变更", todo: "待办线索",
+  const labels = { urgent: "其他紧急提醒", change: "安排变更", todo: "待办线索",
     uncertain: "待确认", decision: "通知与结论", other: "讨论要点" };
 
-  function entry(row, result) {
+  const memory = new Map();
+  const storageKey = (account, row) => "handled:" + account + ":" + row.key;
+  const actionable = row => ["urgent", "todo"].includes(row.kind) || Boolean(row.due);
+
+  function handled(account, row) {
+    const key = storageKey(account, row);
+    if (memory.has(key)) return memory.get(key);
+    try { return localStorage.getItem(key) === "1"; } catch { return false; }
+  }
+
+  function entry(row, result, refresh, now) {
     const article = node("article", undefined, "digest-item");
     const source = result.sources[row.evidence.at(-1)];
     const title = node("p", row.text);
-    if (["todo", "urgent"].includes(row.kind)) {
+    const done = handled(result.account, row);
+    if (row.due) {
+      const left = Date.parse(row.due) - now;
+      const minutes = Math.ceil(left / 60000);
+      const remaining = minutes < 60 ? minutes + " 分钟" : Math.floor(minutes / 60) + " 小时 " + minutes % 60 + " 分钟";
+      const label = done ? "已处理" : left <= 0 ? "已过时间" : left <= 86400000 ? "还剩 " + remaining : "截止";
+      const time = node("time", label + " · " + row.due.slice(0, 16).replace("T", " ") + " 北京时间", "deadline");
+      time.dateTime = row.due;
+      time.classList.toggle("soon", !done && left > 0 && left <= 86400000);
+      article.append(time);
+    }
+    if (actionable(row)) {
       const check = node("input");
       check.type = "checkbox";
       check.setAttribute("aria-label", "标记已处理：" + row.text);
-      const id = "handled:" + result.account + ":" + row.key;
-      try { check.checked = localStorage.getItem(id) === "1"; } catch {}
-      article.classList.toggle("handled", check.checked);
+      const id = storageKey(result.account, row);
+      check.checked = done;
+      article.classList.toggle("handled", done);
       check.onchange = () => {
-        article.classList.toggle("handled", check.checked);
+        memory.set(id, check.checked);
         try { if (check.checked) localStorage.setItem(id, "1"); else localStorage.removeItem(id); }
         catch { status("无法保存勾选状态，仅本次页面有效。"); }
+        refresh(true);
       };
       title.prepend(check);
     }
@@ -103,44 +125,60 @@
     const nav = node("div", undefined, "brief-nav");
     const body = node("div");
     target.append(nav, body);
-    const sections = [];
-    function filter(key, title) {
-      const button = node("button", title);
-      button.type = "button";
-      button.dataset.kind = key;
-      button.setAttribute("aria-pressed", String(key === "all"));
-      button.onclick = () => {
-        for (const tab of nav.children) tab.setAttribute("aria-pressed", String(tab === button));
-        for (const section of sections) section.hidden = key !== "all" && key !== section.dataset.kind;
-      };
-      nav.append(button);
-    }
-    if (items.length) filter("all", "全部");
-    else body.append(node("p", "没有提取到明确事项。可展开原文核对，或尝试模型摘要。"));
-    for (const [kind, label] of Object.entries(labels)) {
-      const rows = items.filter(row => row.kind === kind);
-      if (!rows.length) continue;
-      filter(kind, label + " " + rows.length);
-      const section = node("section");
-      section.dataset.kind = kind;
-      section.append(node("h4", label));
-      const more = node("button", undefined, "text-button");
-      more.type = "button";
-      let shown = 0;
-      function expand() {
-        more.remove();
-        for (const row of rows.slice(shown, shown + 4)) section.append(entry(row, result));
-        shown += 4;
+    const counts = new Map();
+    const sections = { due: "即将截止", ...labels, past: "已过时间", done: "已处理" };
+    let selected = "all";
+    function refresh(focus = false) {
+      const now = Date.now();
+      const buckets = new Map(Object.keys(sections).map(key => [key, []]));
+      for (const row of items) {
+        const kind = handled(result.account, row) ? "done" :
+          row.due ? (Date.parse(row.due) <= now ? "past" : "due") : row.kind;
+        buckets.get(kind).push(row);
+      }
+      buckets.get("due").sort((a,b) => Date.parse(a.due) - Date.parse(b.due));
+      buckets.get("past").sort((a,b) => Date.parse(b.due) - Date.parse(a.due));
+      nav.replaceChildren();
+      body.replaceChildren();
+      if (!items.length) {
+        body.append(node("p", "没有提取到明确事项。可展开原文核对，或尝试模型摘要。"));
+        return;
+      }
+      if (!buckets.get(selected)?.length) selected = "all";
+      function tab(key, title) {
+        const button = node("button", title);
+        button.type = "button";
+        button.dataset.kind = key;
+        button.setAttribute("aria-pressed", String(key === selected));
+        button.onclick = () => { selected = key; refresh(true); };
+        nav.append(button);
+      }
+      tab("all", "全部");
+      for (const [kind, rows] of buckets) {
+        if (!rows.length) continue;
+        tab(kind, sections[kind] + " " + rows.length);
+        if (selected !== "all" && selected !== kind) continue;
+        const section = node("section");
+        section.dataset.kind = kind;
+        section.append(node("h4", sections[kind]));
+        const shown = counts.get(kind) || 4;
+        for (const row of rows.slice(0, shown)) section.append(entry(row, result, refresh, now));
         if (shown < rows.length) {
-          more.textContent = `再看 ${Math.min(4, rows.length - shown)} 条 · 剩余 ${rows.length - shown} 条`;
+          const more = node("button", `再看 ${Math.min(4, rows.length - shown)} 条 · 剩余 ${rows.length - shown} 条`, "text-button");
+          more.type = "button";
+          more.onclick = () => {
+            counts.set(kind, shown + 4);
+            refresh();
+            body.querySelector(`[data-kind="${kind}"]`).querySelectorAll("summary")[shown].focus();
+          };
           section.append(more);
         }
+        body.append(section);
       }
-      more.onclick = expand;
-      expand();
-      sections.push(section);
-      body.append(section);
+      if (focus) nav.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
     }
+    refresh();
+    target.refreshBrief = refresh;
     const note = result.mode === "offline" ? "本地规则筛选，待办不一定由你负责。" : "模型按批提炼，请核对变更和责任人。";
     target.append(node("p", `${note}未引用 ${folded} 条消息，其中 ${result.unparsed_messages} 条媒体未解析。`, "field-note"));
     target.hidden = target.id === "auto-brief" && !el("digest-result").hidden;
@@ -148,11 +186,24 @@
   }
   document.addEventListener("brief-ready", event => render(event.detail, el("auto-brief")));
   el("brief-back").onclick = () => {
+    el("auto-brief").refreshBrief?.();
     el("auto-brief").hidden = false;
     el("digest-result").hidden = true;
     el("brief-back").hidden = true;
     status("");
   };
+  function updateTimes() {
+    for (const id of ["auto-brief", "digest-result"]) {
+      const panel = el(id);
+      if (panel.hidden || !panel.querySelector(".deadline") || panel.querySelector("details[open]")) continue;
+      const active = panel.contains(document.activeElement);
+      if (active && !document.activeElement.closest(".brief-nav")) continue;
+      panel.refreshBrief?.(active);
+    }
+  }
+  setInterval(() => { if (!document.hidden) updateTimes(); }, 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) updateTimes(); });
+
   function showDaily(data, reset) {
     if (reset) {
       el("daily-enabled").checked = data.enabled;

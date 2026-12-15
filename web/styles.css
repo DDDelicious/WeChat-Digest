@@ -25,13 +25,16 @@ summary:focus-visible{outline:3px solid #578cbd;outline-offset:2px}
 .brief-nav button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
 .brief-nav button:hover{border-color:var(--accent)}
 section[data-kind]{--tone:var(--accent);margin:24px 0}
-section[data-kind=urgent]{--tone:#a33727}
+section[data-kind=due],section[data-kind=urgent]{--tone:#a33727}
 section[data-kind=change]{--tone:#905410}
 section[data-kind=uncertain]{--tone:#405995}
 section[data-kind] h4{font-size:14px;color:var(--tone);margin:0;border-left:3px solid var(--tone);padding-left:10px;line-height:1.3}
 section[data-kind] .digest-item>p{font-size:16px;margin:0 0 6px;line-height:1.6;font-weight:500}
 .digest-item summary{overflow-wrap:anywhere;color:#52665e}
 .digest-item input{width:16px;height:16px;margin:0 10px 0 0;vertical-align:middle;accent-color:var(--accent)}
+section[data-kind=past],section[data-kind=done]{--tone:#586760}
+.deadline{display:inline-block;padding:3px 8px;margin-bottom:6px;border-radius:4px;background:var(--bg);color:#485d55;font-size:13px;font-variant-numeric:tabular-nums}
+.deadline.soon{background:#fff0e6;color:#933610;font-weight:600}
 .digest-item.handled>p{text-decoration:line-through;color:var(--muted)}
 .digest-item:has(details[open]){background:var(--bg);padding-inline:12px}
 section[data-kind] .text-button{margin-top:8px}
