@@ -92,6 +92,8 @@ class QueryHandler(BaseHTTPRequestHandler):
             if url.path in ("/", "/app.js", "/collection.js", "/digest.js", "/styles.css", "/favicon.svg"):
                 if url.path == "/":
                     content = (self.server.web / "index.html").read_text(encoding="utf-8")
+                    if getattr(self.server, "demo", False):
+                        content = content.replace("本地消息工作台", "演示模式 · 仅模拟消息 · 退出后清空")
                     body = content.replace("__SESSION_TOKEN__", self.server.token).encode()
                     content_type = "text/html; charset=utf-8"
                 else:
@@ -183,6 +185,8 @@ class QueryHandler(BaseHTTPRequestHandler):
             expected = {"daily": {"enabled", "at"}, "save": {"account", "catalog_id", "mode", "conversations"},
                         "model": {"mode", "base_url", "model", "api_key", "clear_key"},
                         "brief": {"selection"}, "preview": {"selection"}, "generate": {"plan_id", "allow_remote"}}
+            if paths[self.path] == "daily" and "consent" in values:
+                expected["daily"].add("consent")
             if set(values) != expected.get(paths[self.path], set()):
                 raise ValueError
         except (ValueError, UnicodeError):
@@ -225,6 +229,7 @@ class QueryHandler(BaseHTTPRequestHandler):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--open", action="store_true", help="open the workspace in the default browser")
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535:
         parser.error("port must be 0..65535")
@@ -233,6 +238,9 @@ def main(argv=None) -> int:
             print(f"WeChat Digest: {server.origin}  (Ctrl+C to stop)", flush=True)
             worker = threading.Thread(target=server.daily.run, daemon=True)
             worker.start()
+            if args.open:
+                import webbrowser
+                webbrowser.open(server.origin)
             try:
                 server.serve_forever()
             finally:

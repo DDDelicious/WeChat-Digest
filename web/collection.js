@@ -63,7 +63,7 @@
       else if (operation === "save") {
         const data = await request("/api/source/plan", { account: catalog.account, catalog_id: catalog.catalog_id,
           mode: mode(), conversations: mode() === "all" ? [] : selected() });
-        plan = data.plan; message("范围已保存。可以采集一轮，或运行 Start-Collector.cmd 持续采集。");
+        plan = data.plan; document.dispatchEvent(new Event("scope-saved")); message("范围已保存。可以采集一轮，或运行 Start-Collector.cmd 持续采集。");
       } else {
         const data = await request("/api/source/collect", {});
         const count = (key) => data.conversations.reduce((sum, item) => sum + (item[key] || 0), 0);

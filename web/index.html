@@ -24,6 +24,12 @@
         <p class="intro-copy">自动筛选本机已采集的消息。展开事项可核对原文。 <a href="#filters">更改查询范围</a></p></div>
       <div class="overview"><span id="stored-count">—</span><span class="muted">条消息已在本机保存</span></div>
     </section>
+    <nav class="quick" aria-label="工作台快捷操作">
+      <button type="button" data-panel="source-scan">采集会话</button>
+      <button type="button" data-panel="model-mode" id="model-shortcut">摘要模型</button>
+      <button type="button" data-panel="daily-enabled" id="daily-shortcut">每日简报</button>
+      <button type="button" id="latest-report" hidden>打开最近日报</button>
+    </nav>
     <details class="settings">
       <summary>采集范围、模型与每日简报设置</summary>
     <details class="setup-panel">
@@ -48,11 +54,12 @@
       <summary>摘要模型设置 <span class="muted" id="model-label">默认离线整理，无需 API</span></summary>
       <form id="model-form" class="setup-body" autocomplete="off">
         <label class="field">处理方式<select id="model-mode"><option value="offline">本地规则简报（不调用模型）</option><option value="model">模型摘要（兼容 chat-completions 接口）</option></select></label>
+        <button type="button" class="secondary-button" id="deepseek">使用 DeepSeek Flash</button>
         <div id="model-fields" hidden>
           <label class="field">服务基础地址<input id="model-url" type="url" placeholder="https://你的服务地址/v1"></label>
           <label class="field">模型名称<input id="model-name" type="text" placeholder="服务商提供的模型名称"></label>
-          <label class="field">API Key<input id="model-key" type="password" autocomplete="new-password" placeholder="留空保留已保存的密钥"></label>
-          <label class="source-option"><input id="model-clear-key" type="checkbox"> 清除已保存的密钥</label>
+          <label class="field">API Key<input id="model-key" type="password" autocomplete="new-password" placeholder="本次运行有效，已设环境变量可留空"></label>
+          <label class="source-option"><input id="model-clear-key" type="checkbox"> 停用模型并清除会话密钥（不修改系统环境变量）</label>
           <p class="field-note" id="model-key-status"></p>
           <p class="field-note">本机模型可填写 http://127.0.0.1:11434/v1 等兼容地址。外部服务使用 HTTPS，生成前单独确认发送本次消息。</p>
         </div>
@@ -63,8 +70,11 @@
     <details class="setup-panel" id="daily-panel">
       <summary>每日简报 <span class="muted" id="daily-label">离线整理与历史记录</span></summary>
       <form id="daily-form" class="setup-body">
-        <p class="setup-copy">按已保存的采集范围自动采集一次，整理前一天 00:00 至次日 00:00 的重点事项。仅保存在本机，不调用模型。请保持微信登录、工作台窗口运行，浏览器可关闭。</p>
+        <p class="setup-copy">按已保存的采集范围自动采集一次，整理前一天 00:00 至次日 00:00 的重点事项。默认使用本地规则。请保持微信登录、工作台窗口运行，浏览器可关闭。</p>
         <label class="source-option"><input id="daily-enabled" type="checkbox"> 开启日报（若已过设定时间，将补做昨天的日报）</label>
+        <label class="source-option"><input type="checkbox" id="daily-cloud" disabled>
+          <span id="daily-permission">自动模型摘要仅支持固定选择的会话与环境变量密钥。</span></label>
+        <p class="field-note">自动请求会产生费用，每份日报最多 10 批。超限或调用失败保留本地简报。取消勾选并保存可撤销授权。</p>
         <label class="field">执行时间 · 北京时间<input id="daily-at" type="time" required value="08:00"></label>
         <div class="setup-actions">
           <button class="secondary-button" id="daily-save" type="submit" disabled>保存日报设置</button>

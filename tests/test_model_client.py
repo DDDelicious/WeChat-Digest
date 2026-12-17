@@ -30,6 +30,26 @@ class ModelTests(unittest.TestCase):
         self.settings.save(mode="model", base_url="https://model.example/v1", model="renamed")
         self.assertEqual(self.settings.read()["api_key"], "synthetic-secret")
 
+    def test_key_never_written_and_expires_with_the_process(self):
+        self.settings.save(mode="model", base_url="https://model.example", model="small", api_key="synthetic-secret")
+        self.assertNotIn("synthetic-secret", self.settings.path.read_text(encoding="utf8"))
+        self.assertEqual(ModelSettings(self.settings.path.parent).read()["mode"], "offline")
+
+    @patch.dict("os.environ", {"DEEPSEEK_API_KEY": "env-secret-only"})
+    def test_environment_key_pinned_to_official_url(self):
+        from model_client import DEEPSEEK_URL, DEEPSEEK_MODEL
+        for url in (DEEPSEEK_URL + ".example", "http://localhost:1234"):
+            if url.startswith("https"):
+                with self.assertRaises(DigestError):
+                    self.settings.save(mode="model", base_url=url, model=DEEPSEEK_MODEL)
+            else:
+                self.assertFalse(self.settings.save(mode="model", base_url=url, model=DEEPSEEK_MODEL)["has_api_key"])
+        public = self.settings.save(mode="model", base_url=DEEPSEEK_URL, model=DEEPSEEK_MODEL)
+        self.assertNotIn("env-secret-only", json.dumps(public) + self.settings.path.read_text(encoding="utf8"))
+        self.assertEqual(self.settings.read()["api_key"], "env-secret-only")
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": ""}):
+            self.assertEqual(self.settings.read()["mode"], "offline")
+
     def test_key_is_not_reused_for_a_different_service_address(self):
         self.settings.save(mode="model", base_url="https://one.example/v1", model="synthetic", api_key="synthetic-secret")
         with self.assertRaises(DigestError):

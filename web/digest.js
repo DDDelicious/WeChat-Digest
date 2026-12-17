@@ -18,13 +18,36 @@
     el("model-url").required = enabled;
     el("model-name").required = enabled;
   }
+  let modelInfo, offer;
+  for (const button of document.querySelectorAll("[data-panel]")) {
+    button.onclick = () => {
+      const field = el(button.dataset.panel);
+      document.querySelector(".settings").open = true;
+      field.closest("details").open = true;
+      field.focus();
+      if (field.id === "daily-enabled") daily(undefined, true);
+    };
+  }
+  el("deepseek").onclick = () => {
+    if (!modelInfo) return;
+    el("model-mode").value = "model";
+    el("model-url").value = modelInfo.deepseek_url;
+    el("model-name").value = modelInfo.deepseek_model;
+    el("model-key").value = "";
+    el("model-clear-key").checked = false;
+    modeFields();
+    el("model-key-status").textContent = modelInfo.deepseek_available
+      ? "已检测到本机环境变量，直接保存即可。" : "输入自己的密钥，仅在本次工作台运行期间使用。";
+  };
   function showSettings(data) {
+    modelInfo = data;
+    el("model-shortcut").textContent = data.mode === "model" ? "模型 · " + data.model : "配置 DeepSeek";
     el("model-mode").value = data.mode;
     el("model-url").value = data.base_url;
     el("model-name").value = data.model;
     el("model-key").value = "";
     el("model-clear-key").checked = false;
-    el("model-key-status").textContent = data.has_api_key ? "已保存密钥；页面不会读取其内容。" : "尚未保存密钥。本机服务可不填。";
+    el("model-key-status").textContent = data.environment && data.has_api_key ? "使用系统环境变量，密钥不写入项目。" : data.has_api_key ? "密钥仅在本次运行期间有效。" : "本机服务可不填密钥。";
     el("model-label").textContent = data.mode === "offline" ? "本地规则简报，无需 API" : `模型摘要 · ${data.model}`;
     el("digest-prepare").textContent = data.mode === "offline" ? "准备保存规则简报" : "准备生成模型摘要";
     modeFields();
@@ -40,11 +63,11 @@
     event.preventDefault();
     el("model-save").disabled = true;
     try {
-      const data = await request("/api/model/settings", { mode: el("model-mode").value,
+      const data = await request("/api/model/settings", { mode: el("model-clear-key").checked ? "offline" : el("model-mode").value,
         base_url: el("model-url").value, model: el("model-name").value,
         api_key: el("model-key").value, clear_key: el("model-clear-key").checked });
-      showSettings(data); clearPlan();
-      el("model-status").textContent = "设置已保存在本机。请重新准备本次摘要。";
+      showSettings(data); clearPlan(); daily(undefined, true);
+      el("model-status").textContent = "设置已更新。请重新准备摘要，自动外发需另行授权。";
     } catch (error) { el("model-status").textContent = error.message; }
     finally { el("model-save").disabled = false; el("model-key").value = ""; }
   });
@@ -117,6 +140,7 @@
     target.replaceChildren();
     if (target.id === "digest-result") {
       const account = state.accounts.find(item => item.id === result.account);
+      if (result.daily_status) target.append(node("p", "日报" + result.daily_status, "field-note"));
       target.append(node("h3", `${result.mode === "offline" ? "已保存的规则简报" : "模型摘要"} · ${items.length} 条重点`),
         node("p", `${account?.label || "历史账号"} · ${result.range.start.slice(0,16).replace("T", " ")} 至 ${result.range.end_exclusive.slice(0,16).replace("T", " ")}（不含）· ${result.message_count} 条来源`, "field-note"));
       el("auto-brief").hidden = true;
@@ -205,7 +229,15 @@
   document.addEventListener("visibilitychange", () => { if (!document.hidden) updateTimes(); });
 
   function showDaily(data, reset) {
+    el("daily-shortcut").textContent = data.enabled ? "日报 · " + data.at : "设置每日简报";
+    el("latest-report").hidden = !data.reports.length;
     if (reset) {
+      offer = data.offer;
+      el("daily-cloud").disabled = !offer;
+      el("daily-cloud").checked = Boolean(offer && data.consent && offer.scope === data.consent.scope && offer.revision === data.consent.revision);
+      el("daily-permission").textContent = offer ?
+        `同意每日及补跑时，将已保存的 ${offer.count} 个指定会话中前一日的文本发送至 ${offer.base_url}（${offer.model}），包括已读消息。请核对会话：${offer.selected.join("、")}。` :
+        "自动外发未开放。请保存固定勾选的会话，并用环境变量配置 DeepSeek Flash。";
       el("daily-enabled").checked = data.enabled;
       el("daily-at").value = data.at;
       el("daily-save").disabled = false;
@@ -234,8 +266,14 @@
   }
   el("daily-form").addEventListener("submit", event => {
     event.preventDefault();
-    daily({enabled: el("daily-enabled").checked, at: el("daily-at").value}, true);
+    const enabled = el("daily-enabled").checked;
+    daily({enabled, at: el("daily-at").value, consent: enabled && el("daily-cloud").checked ? offer : null}, true);
   });
+  el("latest-report").onclick = () => {
+    el("daily-reports").selectedIndex = 0;
+    el("daily-open").click();
+  };
+  document.addEventListener("scope-saved", () => daily(undefined, true));
   el("daily-refresh").addEventListener("click", () => daily(undefined, true));
   el("daily-open").addEventListener("click", async () => {
     try {
@@ -248,7 +286,7 @@
     } catch (error) { el("daily-status").textContent = error.message; }
   });
   daily(undefined, true);
-  setInterval(() => { if (!document.hidden && el("daily-panel").open) daily(); }, 30000);
+  setInterval(() => { if (!document.hidden) daily(); }, 30000);
 
   async function poll(jobId) {
     running = true; el("digest-prepare").disabled = true; el("digest-generate").disabled = true;

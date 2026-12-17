@@ -12,3 +12,8 @@ exports/
 wechatauto_logs/
 .env
 .env.*
+*.zip
+*.key
+model.json
+*.pem
+*.attempt

@@ -1,0 +1,61 @@
+"""Build from the Git index plus the original PSF embedded Python archive."""
+from hashlib import sha256
+import os
+from pathlib import Path
+import re
+import subprocess
+import zipfile
+
+RUNTIME = "python-3.11.9-embed-amd64.zip"
+CHECKSUM = "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
+FILES = """README.md LICENSE THIRD_PARTY_NOTICES.md Start-Demo.cmd Start-Query.cmd
+Start-Collector.cmd app.py brief.py collection.py collector.py daily.py deadlines.py
+demo.py digest.py message_query.py message_store.py model_client.py probe.py
+requirements-probe.txt wechat_source.py web/index.html web/styles.css web/app.js
+web/collection.js web/digest.js web/favicon.svg""".split()
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def check(data):
+    secret = os.environ.get("DEEPSEEK_API_KEY", "").strip().encode()
+    if (secret and secret in data) or re.search(rb"sk-[A-Za-z0-9_-]{20,}", data):
+        raise ValueError("Potential API credential detected; export cancelled")
+
+
+def build():
+    archive = Path(".private") / RUNTIME
+    if sha256(archive.read_bytes()).hexdigest() != CHECKSUM:
+        raise ValueError("Unexpected Python runtime checksum")
+    tree = git("write-tree").decode().strip()
+    files = {}
+    for path in git("ls-tree", "-r", "--name-only", tree).decode().splitlines():
+        data = git("show", f"{tree}:{path}")
+        check(data)
+        if path in FILES or re.fullmatch(r"docs/[\w-]+\.md", path):
+            files[path] = data.replace(b"\n", b"\r\n") if path.endswith(".cmd") else data
+    if not set(FILES) <= files.keys():
+        raise ValueError("Missing distribution files")
+    with zipfile.ZipFile(archive) as runtime:
+        for name in runtime.namelist():
+            if Path(name).name != name:
+                raise ValueError("Unexpected runtime entry")
+            data = runtime.read(name)
+            if name == "python311._pth":
+                data += b"\r\n..\r\n"
+            files["runtime/" + name] = data
+    output = Path("exports/WeChat-Digest-Windows-x64.zip")
+    output.parent.mkdir(exist_ok=True)
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as package:
+        for name, data in files.items():
+            package.writestr("WeChat-Digest/" + name, data)
+    with zipfile.ZipFile(output) as package:
+        if package.testzip() or len(package.namelist()) != len(files):
+            raise ValueError("Bad output archive")
+    print(tree, len(files), sha256(output.read_bytes()).hexdigest())
+
+
+if __name__ == "__main__":
+    build()

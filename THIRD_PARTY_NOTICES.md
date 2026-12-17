@@ -1,5 +1,12 @@
 # Third-party components
 
+The Windows demo bundles the Python Software Foundation's CPython 3.11.9
+[embedded distribution](https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-amd64.zip).
+See runtime/LICENSE.txt. The path file includes the parent application folder.
+To rebuild, put the original archive under .private/ and run package_windows.py
+from the repository root. The packager uses the Git index and checks the archive hash.
+
+
 ## wechat-chat-export
 
 - Source: https://github.com/zhuzhangxue/wechat-chat-export

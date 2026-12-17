@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from collection import CollectionError, CollectionService, atomic_json, load_json
 from daily import Daily
@@ -72,6 +73,39 @@ class DailyTests(unittest.TestCase):
         atomic_json(path, report)
         self.assertEqual(self.latest()["brief"], brief)
         self.assertNotIn("brief", load_json(path))
+
+    @patch.dict("os.environ", {"DEEPSEEK_API_KEY": "fixture-only"})
+    @patch("daily.ChatClient")
+    def test_cloud_requires_bound_grant_and_does_not_save_key(self, client):
+        from model_client import ModelSettings, DEEPSEEK_URL, DEEPSEEK_MODEL
+        settings = ModelSettings(self.root)
+        settings.save(mode="model", base_url=DEEPSEEK_URL, model=DEEPSEEK_MODEL)
+        offer = self.daily.status()["offer"]
+        with self.assertRaises(CollectionError):
+            self.daily.configure(True, "08:00", self.now, consent=dict(offer, scope="other"))
+        self.daily.configure(True, "08:00", self.now, consent=offer)
+        client.return_value.summarize.return_value = []
+        self.daily.tick(self.now)
+        self.assertEqual(self.latest()["mode"], "model")
+        self.assertNotIn("fixture-only", str(self.latest()) + str(self.daily.status()))
+        client.return_value.summarize.assert_called_once()
+        settings.save(mode="model", base_url=DEEPSEEK_URL, model=DEEPSEEK_MODEL)
+        self.daily.tick(self.now + timedelta(days=1))
+        self.assertEqual(self.latest()["mode"], "offline")
+        client.return_value.summarize.assert_called_once()
+
+    @patch.dict("os.environ", {"DEEPSEEK_API_KEY": "fixture-only"})
+    @patch("daily.ChatClient")
+    def test_model_failure_preserves_offline_report_and_no_duplicate_calls(self, client):
+        from model_client import ModelSettings, DEEPSEEK_URL, DEEPSEEK_MODEL
+        ModelSettings(self.root).save(mode="model", base_url=DEEPSEEK_URL, model=DEEPSEEK_MODEL)
+        self.daily.configure(True, "08:00", self.now, consent=self.daily.cloud_offer())
+        client.return_value.summarize.side_effect = RuntimeError("fixture-only")
+        self.daily.tick(self.now)
+        self.daily.tick(self.now)
+        self.assertEqual(self.latest()["mode"], "offline")
+        client.return_value.summarize.assert_called_once()
+        self.assertNotIn("fixture-only", str(self.daily.status()))
 
     def test_all_uses_fresh_catalog(self):
         self.plan.update(mode="all", conversations=[])

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import os
+import threading
 from pathlib import Path
 import secrets
 from urllib.error import HTTPError, URLError
@@ -29,15 +31,38 @@ def endpoint_info(base_url: str) -> tuple[str, bool]:
         raise DigestError("模型地址须为 HTTPS；本机 localhost、127.0.0.1 或 ::1 可用 HTTP。地址中不能含密码或查询参数。") from error
 
 
+DEEPSEEK_URL = "https://api.deepseek.com"
+DEEPSEEK_MODEL = "deepseek-flash"
+
+
+def deepseek_key():
+    return os.environ.get("DEEPSEEK_API_KEY", "").strip()
+
+
 class ModelSettings:
     def __init__(self, private: Path):
         self.path = Path(private) / "model.json"
+        self.session = None
+        self.lock = threading.RLock()
 
     def read(self):
-        value = load_json(self.path) or {"version": 1, "revision": "default", "mode": "offline",
-                                        "base_url": "", "model": "", "api_key": ""}
-        self.validate(value)
-        return value
+        with self.lock:
+            if self.session:
+                return dict(self.session)
+            value = load_json(self.path) or {"version": 1, "revision": "default", "mode": "offline",
+                                            "base_url": "", "model": ""}
+            if value.pop("api_key", ""):
+                # Remove legacy plaintext. Never reuse it after a restart.
+                value.update(mode="offline", revision=secrets.token_hex(16))
+                atomic_json(self.path, value)
+            value["api_key"] = ""
+            if value.get("environment") and value.get("mode") == "model":
+                if value.get("base_url") == DEEPSEEK_URL and deepseek_key():
+                    value["api_key"] = deepseek_key()
+                else:
+                    value["mode"] = "offline"
+            self.validate(value)
+            return value
 
     @staticmethod
     def validate(value):
@@ -57,11 +82,17 @@ class ModelSettings:
     def public(self):
         value = self.read()
         return {k: value[k] for k in ["mode", "base_url", "model", "revision"]} | {
-            "has_api_key": bool(value["api_key"])}
+            "has_api_key": bool(value["api_key"]), "environment": bool(value.get("environment")),
+            "deepseek_available": bool(deepseek_key()), "deepseek_url": DEEPSEEK_URL,
+            "deepseek_model": DEEPSEEK_MODEL}
 
     def save(self, *, mode, base_url="", model="", api_key="", clear_key=False):
         if type(clear_key) is not bool or not isinstance(api_key, str):
             raise DigestError("模型配置字段无效。")
+        with self.lock:
+            return self._save(mode, base_url, model, api_key, clear_key)
+
+    def _save(self, mode, base_url, model, api_key, clear_key):
         old = self.read()
         normalized_url = base_url.strip() if isinstance(base_url, str) else base_url
         retained_key = old["api_key"] if normalized_url == old["base_url"] else ""
@@ -69,8 +100,21 @@ class ModelSettings:
                  "base_url": normalized_url,
                  "model": model.strip() if isinstance(model, str) else model,
                  "api_key": "" if clear_key else api_key or retained_key}
+        if mode == "offline":
+            value["api_key"] = ""
+        elif normalized_url == DEEPSEEK_URL and not api_key and not clear_key and deepseek_key():
+            if not retained_key or old.get("environment"):
+                value.update(api_key=deepseek_key(), environment=True)
         self.validate(value)
-        atomic_json(self.path, value)
+        if any(key and key in value[k] for key in (value["api_key"], api_key, deepseek_key())
+               for k in ("model", "base_url")):
+            raise DigestError("请勿在地址或模型名中填写密钥。")
+        disk = {k: v for k, v in value.items() if k != "api_key"}
+        temporary = value["api_key"] and not value.get("environment")
+        if temporary:
+            disk["mode"] = "offline"
+        atomic_json(self.path, disk)
+        self.session = value if temporary else None
         return self.public()
 
 
@@ -115,6 +159,8 @@ class ChatClient:
         payload = {"model": self.config["model"], "stream": False, "temperature": 0.2, "max_tokens": 2048,
                    "messages": [{"role": "system", "content": SYSTEM_PROMPT},
                                 {"role": "user", "content": json.dumps({"messages": messages}, ensure_ascii=False)}]}
+        if self.config["base_url"] == DEEPSEEK_URL:
+            payload.update(response_format={"type": "json_object"}, thinking={"type": "disabled"})
         headers = {"Content-Type": "application/json"}
         if self.config["api_key"]:
             headers["Authorization"] = "Bearer " + self.config["api_key"]
