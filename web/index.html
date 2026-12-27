@@ -15,23 +15,22 @@
 <body>
   <a class="skip" href="#results">跳转到查询结果</a>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="WeChat Digest 首页"><span class="brand-mark" aria-hidden="true">W.</span> WeChat Digest</a>
-    <span class="local-label">本地消息工作台</span>
-  </header>
-  <main>
-    <section class="intro" aria-labelledby="page-title">
-      <div><p class="eyebrow">微信简报</p><h1 id="page-title">有哪些事需要留意？</h1>
-        <p class="intro-copy">自动筛选本机已采集的消息。展开事项可核对原文。 <a href="#filters">更改查询范围</a></p></div>
-      <div class="overview"><span id="stored-count">—</span><span class="muted">条消息已在本机保存</span></div>
-    </section>
+    <a class="brand" href="/" aria-label="WeChat Digest 首页"><span class="brand-mark" aria-hidden="true"><i></i></span>WeChat Digest</a>
     <nav class="quick" aria-label="工作台快捷操作">
       <button type="button" data-panel="source-scan">采集会话</button>
       <button type="button" data-panel="model-mode" id="model-shortcut">摘要模型</button>
       <button type="button" data-panel="daily-enabled" id="daily-shortcut">每日简报</button>
       <button type="button" id="latest-report" hidden>打开最近日报</button>
     </nav>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <div><h1 id="page-title">消息简报</h1>
+        <p class="intro-copy"><span class="local-label">本地消息工作台</span><span>已收录 <strong id="stored-count">—</strong> 条消息</span></p></div>
+      <a class="mobile-filter" href="#filters">更改范围 ↓</a>
+    </section>
     <details class="settings">
-      <summary>采集范围、模型与每日简报设置</summary>
+      <summary>工作台设置</summary>
     <details class="setup-panel">
       <summary>采集范围设置 <span class="muted">发现本机微信会话，选择自动采集的范围</span></summary>
       <div class="setup-body">
@@ -92,9 +91,9 @@
         <form id="query-form">
           <fieldset id="filter-fields" disabled>
             <label class="field">本地账号<select id="account" required aria-describedby="account-note"><option value="">正在读取…</option></select></label>
-            <p id="account-note" class="field-note">各账号单独查询，不混合消息。</p>
+            <p id="account-note" class="field-note">各账号的消息分开整理。</p>
             <fieldset class="mode-group"><legend>会话范围</legend>
-              <label><input type="radio" name="mode" value="all" checked> 全部已采集会话</label>
+              <label><input type="radio" name="mode" value="all" checked> 全部会话</label>
               <label><input type="radio" name="mode" value="conversation"> 单个会话</label>
             </fieldset>
             <label class="field" id="conversation-field" hidden>选择会话<select id="conversation" disabled><option value="">请选择会话</option></select></label>
@@ -109,10 +108,10 @@
             <button class="primary-button" id="submit" type="submit">查看简报 <span aria-hidden="true">→</span></button>
           </fieldset>
         </form>
-        <div class="scope-note"><strong>范围说明</strong><p>只查询已经采集到本机的消息，包括已读消息。页面不会启动采集器，也不会更改微信的已读状态。</p></div>
+        <div class="scope-note"><strong>范围说明</strong><p>包含已读消息。查看简报不改变微信已读状态。</p></div>
       </aside>
       <section id="results" class="results" tabindex="-1" aria-labelledby="results-title">
-        <div class="results-heading"><div><p class="eyebrow">本地简报</p><h2 id="results-title">选择范围后查询</h2></div><span id="shown-count" class="muted"></span></div>
+        <div class="results-heading"><div><p class="eyebrow">离线分类</p><h2 id="results-title">选择范围后查询</h2></div><span id="shown-count" class="muted"></span></div>
         <p id="range-caption" class="range-caption"></p>
         <p id="error" class="error" role="alert" hidden></p>
         <p id="notice" class="notice" role="status" aria-live="polite">正在读取本地采集记录…</p>
@@ -137,7 +136,7 @@
 
       </section>
     </div>
-    <footer><p id="collection-status">尚无采集状态</p><p>本机工作台 · 模型结果可展开原文核对</p></footer>
+    <footer><p id="collection-status">尚无采集状态</p><p>本地规则筛选 · 可展开原文核对</p></footer>
   </main>
 </body>
 </html>

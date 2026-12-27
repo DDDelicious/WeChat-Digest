@@ -6,17 +6,19 @@ from deadlines import deadline
 
 ORDER = ("urgent", "change", "todo", "uncertain", "decision", "other")
 DEADLINE = re.compile(r"截止|截至|最晚|不晚于|最后期限|务必|紧急|尽快|抓紧|限时|(?:前|之前)(?:请|务必)?(?:交|提交|完成|回复|报名|确认|上交|发)")
-CHANGE = re.compile(r"改[成为到至]|调整[到为至]|推迟|提前至|延期|取消|变更|更正|以此为准|以这条为准")
-ASK = re.compile(r"待确认|待定|尚未确定|还没定|可能|暂定|是否|能否|[?？]|吗[。！]?$")
-ACTION = re.compile(r"提交|上交|交(?:实验|报告|作业|材料)|请.{0,12}(?:回复|确认|填写|参加|查收|登记|完成|反馈|发送|报名|提供|转发)|记得|需要|待补充|待处理|别忘|补交|报名参加|麻烦|务必")
+CHANGE = re.compile(r"改[成为到至]|挪到|改期|延至|顺延|换到|换成|移至|调整[到为至]|推迟|提前至|延期|取消|变更|更正|以此为准|以这条为准")
+ASK = re.compile(r"待确认|待定|待通知|尚未确认|另行通知|还没确定|有待确认|待商量|尚未确定|还没定|可能|暂定|是否|能否|[?？]|吗[。！]?$")
+ACTION = re.compile(r"提交|上交|填报|请.{0,8}(?:上传|补充|签收|接龙|打卡|核对|转交|扫码|下载|带上|携带|准备|缴费|统计|报送|签字)|记着|务请|还要交|交一下|发给我|回复一下|交(?:实验|报告|作业|材料)|请.{0,12}(?:回复|确认|填写|参加|查收|登记|完成|反馈|发送|报名|提供|转发)|记得|需要|待补充|待处理|别忘|补交|报名参加|麻烦|务必")
 DONE = re.compile(r"已经?(?:提交|上交|完成|回复|报名|交了)|不用|无需|不必|不用再|不需要|已截止|已结束")
-INFO = re.compile(r"通知|公告|已确认|确定|决定|定于|公布|发布|安排|开会|开课|选课|讲座|考试|答辩|组会|会议|面试|比赛|培训")
+INFO = re.compile(r"通知|公告|公示|结果已出|已通过|已发布|已开放|已更新|已确定|已敲定|名单出炉|已上传|已确认|确定|决定|定于|公布|发布|安排|开会|开课|选课|讲座|考试|答辩|组会|会议|面试|比赛|培训")
 TOPIC = re.compile(r"实验报告|组会|会议|面试|答辩|考试|讲座|培训|比赛|作业|选课|报名")
 CLOCK = re.compile(r"\d{1,2}[:：]\d{2}|[零一二两三四五六七八九十\d]{1,3}点|周[一二三四五六日天]|今天|今晚|明天|后天|\d+月\d+日")
 BARE = re.compile(r"^(?:时间|地点|计划)?(?:改[成为到至]|调整[到为至]|推迟|提前至|延期|更正)")
 
 
 def classify(text):
+    if re.fullmatch(r"(?:收到|好的?|明白|了解|谢谢|感谢|辛苦了|OK|[+＋]1|已阅)[呀啊啦呢了哦哈~～!！。，. ]*", text, re.I):
+        return None
     if ASK.search(text):
         return "uncertain" if any(p.search(text) for p in (ACTION, INFO, CHANGE, DEADLINE, TOPIC)) else None
     if re.search(r"不(?:再)?(?:取消|延期|变更|调整|改为)|没有取消", text):
@@ -46,11 +48,24 @@ def candidates(sources, groups):
     for ref, source in sources.items():
         if source["kind"] not in (1, 10000):
             continue
-        for line in re.split(r"(?<=[。！？!?；;])|\n+", source["content"]):
-            line = line.strip()
-            kind = classify(line)
+        for line in re.split(r"(?<=[。！？!?；;])|\n+|(?<!\S)(?=\d{1,2}[、）](?!\d))", source["content"]):
+            line = re.sub(r"^(?:[•●▪◆]|\d{1,2}[、）](?!\d))\s*", "", line.strip())
+            # Split independent instructions, but retain deadline qualifiers and context.
+            part = ""
+            chunks = re.split(r"(?<=[，,])", line, maxsplit=16)
+            question = ASK.search(line)
+            for chunk in chunks:
+                left, right = classify(part), classify(chunk.strip())
+                if (left and right and left != right and not question and not DONE.search(part)
+                        and not BARE.match(chunk.strip()) and
+                        (INFO.search(chunk) or TOPIC.search(chunk) or chunk.strip().startswith("请"))
+                        and not ({left, right} == {"urgent", "todo"})):
+                    yield left, part.rstrip("，, "), [ref]
+                    part = ""
+                part += chunk
+            kind = classify(part.strip())
             if kind:
-                yield kind, line, [ref]
+                yield kind, part.strip(), [ref]
 
 
 def summarize(sources, groups=None):

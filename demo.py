@@ -20,7 +20,7 @@ class Example:
         due = (now + timedelta(hours=3)).strftime("%Y年%m月%d日 %H:%M")
         self.stamp = int(now.timestamp()) - 300
         self.chats = {
-            "课程通知（示例）": ["收到"] * 54 + [f"实验报告 {due} 前提交。", "请确认分组名单。"],
+            "课程通知（示例）": ["收到"] * 51 + ["https://example.org/notes", "周末一起吃饭吧", "选课名单已公布。"] + [f"实验报告 {due} 前提交。", "请确认分组名单。"],
             "课题组（示例）": ["明天下午三点开组会。", "组会改到下午四点，以这条为准。", "答辩地点待定。"]}
 
     @contextmanager
@@ -36,7 +36,8 @@ class Example:
         rows = [Message(identity(i, "example", i), self.stamp+i, text, sender_label="班长",
                         sender_status="resolved", is_self=False, server_id=str(i), local_id=str(i))
                 for i, text in enumerate(self.chats[conversation], 1)]
-        rows.append(Message(identity(101, "example", 101), self.stamp-86400, "请回复参会人数。",
+        text = "请回复参会人数。" if "课题" in conversation else "已确认分组名单。"
+        rows.append(Message(identity(101, "example", 101), self.stamp-86400, text,
                             sender_label="班长", sender_status="resolved", is_self=False))
         return SimpleNamespace(account="demo", conversation=conversation, messages=rows)
 

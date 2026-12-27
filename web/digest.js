@@ -77,8 +77,25 @@
     if (className) element.className = className;
     return element;
   }
-  const labels = { urgent: "其他紧急提醒", change: "安排变更", todo: "待办线索",
-    uncertain: "待确认", decision: "通知与结论", other: "讨论要点" };
+  const lanes = {
+    priority: ["优先处理", "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 7v5l3 2"],
+    todo: ["待办事项", "M9 5H5v16h14V5h-4 M9 3h6v4H9z M8 13l3 3 5-6"],
+    change: ["安排变更", "M3 8h17l-4-4 M21 16H4l4 4"],
+    uncertain: ["待确认", "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M10 9a2 2 0 1 1 3 2l-1 1 M12 15h.01"],
+    decision: ["通知与结论", "M3 10v5h4l12 4V5L7 10z M7 15l2 5"],
+    other: ["讨论要点", "M4 5h16v12H9l-5 3z M8 9h8 M8 13h4"],
+    past: ["已过时间", "M4 5v5h5 M4 10a8 8 0 1 1 2 8 M12 8v5h4"],
+    done: ["已处理", "M12 3a9 9 0 1 0 9 9 M8 11l4 4 9-10"]
+  };
+  function icon(path) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const shape = document.createElementNS(svg.namespaceURI, "path");
+    shape.setAttribute("d", path);
+    svg.append(shape);
+    return svg;
+  }
 
   const memory = new Map();
   const storageKey = (account, row) => "handled:" + account + ":" + row.key;
@@ -90,11 +107,16 @@
     try { return localStorage.getItem(key) === "1"; } catch { return false; }
   }
 
-  function entry(row, result, refresh, now) {
+  function entry(row, result, refresh, now, category, byChat) {
     const article = node("article", undefined, "digest-item");
     const source = result.sources[row.evidence.at(-1)];
     const title = node("p", row.text);
     const done = handled(result.account, row);
+    article.dataset.tone = category;
+    if (byChat || row.kind === "change" && row.due || row.kind === "urgent" && !row.due) {
+      const caption = row.kind === "change" ? "安排变更" : row.kind === "urgent" && !row.due ? "紧急提醒" : lanes[category][0];
+      article.append(node("span", caption, "row-tag"));
+    }
     if (row.due) {
       const left = Date.parse(row.due) - now;
       const minutes = Math.ceil(left / 60000);
@@ -121,7 +143,11 @@
       title.prepend(check);
     }
     const details = node("details");
-    details.append(node("summary", `${source.conversation_title} · ${source.sent_at_text.slice(5, 16).replace("T", " ")} · ${row.evidence.length} 条依据`));
+    const summary = node("summary");
+    summary.append(node("span", byChat ? source.sender : source.conversation_title, "origin"),
+      node("span", source.sent_at_text.slice(5, 16).replace("T", " ")),
+      node("span", row.evidence.length + " 条原文", "refs"));
+    details.append(summary);
     details.addEventListener("toggle", () => {
       if (!details.open || details.childElementCount > 1) return;
       for (const ref of row.evidence) {
@@ -135,8 +161,31 @@
     return article;
   }
 
+  // Unreferenced messages remain available even if no keyword matched.
+  function remainder(result, items) {
+    const used = new Set(items.flatMap(row => row.evidence));
+    const records = [];
+    for (const [ref, source] of Object.entries(result.sources)) {
+      if (used.has(ref)) continue;
+      const text = source.content.trim();
+      const kind = ![1, 10000].includes(source.kind) ? "媒体消息" :
+        /https?:\/\/|\.(?:pdf|docx?|xlsx?|pptx?|zip)\b/i.test(text) ? "链接与资料" :
+        /^(?:收到|好的?|明白|了解|谢谢|感谢|辛苦了|OK|[+＋]1|已阅)[呀啊啦呢了哦哈~～!！。，. ]*$/i.test(text) ? "简短回复" : "其他文本";
+      records.push({kind, source});
+    }
+    return records.reverse();
+  }
+
+  const compactScreen = window.matchMedia?.("(max-width: 970px)");
+  compactScreen?.addEventListener("change", () => {
+    for (const id of ["auto-brief", "digest-result"]) {
+      const panel = el(id);
+      if (!panel.hidden) panel.refreshBrief?.();
+    }
+  });
+
   function render(result, target = el("digest-result")) {
-    const { items, folded } = result.brief;
+    const { items } = result.brief;
     target.replaceChildren();
     if (target.id === "digest-result") {
       const account = state.accounts.find(item => item.id === result.account);
@@ -144,74 +193,163 @@
       target.append(node("h3", `${result.mode === "offline" ? "已保存的规则简报" : "模型摘要"} · ${items.length} 条重点`),
         node("p", `${account?.label || "历史账号"} · ${result.range.start.slice(0,16).replace("T", " ")} 至 ${result.range.end_exclusive.slice(0,16).replace("T", " ")}（不含）· ${result.message_count} 条来源`, "field-note"));
       el("auto-brief").hidden = true;
-      el("brief-back").hidden = !el("auto-brief").childElementCount;
+      el("brief-back").hidden = false;
     }
-    const nav = node("div", undefined, "brief-nav");
-    const body = node("div");
-    target.append(nav, body);
-    const counts = new Map();
-    const sections = { due: "即将截止", ...labels, past: "已过时间", done: "已处理" };
-    let selected = "all";
+    const tools = node("div", undefined, "board-tools");
+    const modes = node("div", undefined, "view-switch");
+    const search = node("input");
+    search.type = "search";
+    search.placeholder = "搜索消息、会话或发送者";
+    search.setAttribute("aria-label", search.placeholder);
+    const body = node("div", undefined, "board");
+    const stats = node("div", undefined, "board-stats");
+    const archive = node("div", undefined, "leftovers");
+    const remaining = remainder(result, items);
+    function showRemaining(term) {
+      archive.replaceChildren();
+      const parts = new Map();
+      for (const {kind, source} of remaining) {
+        if (term && ![source.content, source.conversation_title, source.sender].some(v => String(v).toLowerCase().includes(term))) continue;
+        if (!parts.has(kind)) parts.set(kind, []);
+        parts.get(kind).push(source);
+      }
+      if (parts.size) archive.append(node("h4", "未列为重点的消息"));
+      for (const [title, rows] of parts) {
+        const part = node("details");
+        part.append(node("summary", title + " · " + rows.length + " 条"));
+        const more = node("button", undefined, "text-button");
+        more.type = "button";
+        let index = 0;
+        function show() {
+          more.remove();
+          for (const source of rows.slice(index, index + 10)) {
+            const quote = node("blockquote");
+            quote.append(node("p", [source.conversation_title, source.sender, source.sent_at_text.slice(5,16).replace("T"," ")].join(" · "), "field-note"),
+              node("p", source.content || "媒体内容暂未解析"));
+            part.append(quote);
+          }
+          index += 10;
+          if (index < rows.length) {
+            more.textContent = "继续查看 · 剩余 " + (rows.length - index) + " 条";
+            part.append(more);
+          }
+        }
+        more.onclick = show;
+        part.ontoggle = () => { if (part.open && !index) show(); };
+        archive.append(part);
+      }
+    }
+    tools.append(modes, search);
+    target.append(tools, stats, body, archive);
+    let mode = "category";
+    const counts = new Map(), expandedGroups = new Map();
+    const groups = new Map();
+    for (const [key, title] of [["category","按事项"],["chat","按会话"]]) {
+      const button = node("button", title);
+      button.type = "button";
+      button.dataset.mode = key;
+      button.onclick = () => { mode = key; refresh(); };
+      modes.append(button);
+    }
+    search.oninput = () => refresh();
     function refresh(focus = false) {
       const now = Date.now();
-      const buckets = new Map(Object.keys(sections).map(key => [key, []]));
+      const term = search.value.trim().toLowerCase();
+      showRemaining(term);
+      const byChat = mode === "chat";
+      const buckets = new Map(Object.keys(lanes).map(key => [key, []]));
       for (const row of items) {
-        const kind = handled(result.account, row) ? "done" :
-          row.due ? (Date.parse(row.due) <= now ? "past" : "due") : row.kind;
+        const source = result.sources[row.evidence.at(-1)];
+        if (term && ![row.text, source.conversation_title, ...row.evidence.flatMap(ref => [result.sources[ref].sender, result.sources[ref].content])]
+          .some(value => String(value).toLowerCase().includes(term))) continue;
+        const kind = handled(result.account, row) ? "done" : row.due ?
+          (Date.parse(row.due) <= now ? "past" : "priority") : row.kind === "urgent" ? "priority" : row.kind;
         buckets.get(kind).push(row);
       }
-      buckets.get("due").sort((a,b) => Date.parse(a.due) - Date.parse(b.due));
+      buckets.get("priority").sort((a,b) => (Date.parse(a.due) || Infinity) - (Date.parse(b.due) || Infinity));
       buckets.get("past").sort((a,b) => Date.parse(b.due) - Date.parse(a.due));
-      nav.replaceChildren();
+      for (const button of modes.children) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+      groups.clear();
       body.replaceChildren();
-      if (!items.length) {
-        body.append(node("p", "没有提取到明确事项。可展开原文核对，或尝试模型摘要。"));
-        return;
-      }
-      if (!buckets.get(selected)?.length) selected = "all";
-      function tab(key, title) {
-        const button = node("button", title);
-        button.type = "button";
-        button.dataset.kind = key;
-        button.setAttribute("aria-pressed", String(key === selected));
-        button.onclick = () => { selected = key; refresh(true); };
-        nav.append(button);
-      }
-      tab("all", "全部");
+      let found = 0;
       for (const [kind, rows] of buckets) {
-        if (!rows.length) continue;
-        tab(kind, sections[kind] + " " + rows.length);
-        if (selected !== "all" && selected !== kind) continue;
-        const section = node("section");
-        section.dataset.kind = kind;
-        section.append(node("h4", sections[kind]));
-        const shown = counts.get(kind) || 4;
-        for (const row of rows.slice(0, shown)) section.append(entry(row, result, refresh, now));
-        if (shown < rows.length) {
-          const more = node("button", `再看 ${Math.min(4, rows.length - shown)} 条 · 剩余 ${rows.length - shown} 条`, "text-button");
-          more.type = "button";
-          more.onclick = () => {
-            counts.set(kind, shown + 4);
-            refresh();
-            body.querySelector(`[data-kind="${kind}"]`).querySelectorAll("summary")[shown].focus();
-          };
-          section.append(more);
+        for (const row of rows) {
+          const source = result.sources[row.evidence.at(-1)];
+          const key = byChat ? "chat:" + source.conversation : kind;
+          if (!groups.has(key)) groups.set(key, {title: byChat ? source.conversation_title : lanes[kind][0], rows:[]});
+          groups.get(key).rows.push({row, kind});
+          found++;
         }
-        body.append(section);
       }
-      if (focus) nav.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+      stats.textContent = term ? "匹配 " + found + " 条重点" :
+        "优先处理 " + buckets.get("priority").length + " 项  ·  待办 " + buckets.get("todo").length +
+        " 项  ·  已处理 " + buckets.get("done").length + " 项";
+      if (!found && !archive.childElementCount) {
+        body.append(node("p", term ? "没有找到匹配的消息。" : "没有提取到明确事项，可展开查询原文核对。", "empty-board"));
+      }
+      const columns = [node("div", undefined, "stack"), node("div", undefined, "stack")];
+      const split = groups.size > 1 && !compactScreen?.matches;
+      if (split) body.append(...columns);
+      let order = 0;
+      for (const [key, group] of groups) {
+        const {title, rows} = group;
+        const kind = byChat ? "chat" : key;
+        const section = node("section", undefined, "lane");
+        section.dataset.kind = kind;
+        const head = node("h4");
+        const toggle = node("button", undefined, "lane-toggle");
+        toggle.type = "button";
+        const mark = node("span", undefined, "lane-icon");
+        mark.append(icon((lanes[kind] || lanes.other)[1]));
+        toggle.append(mark, node("span", title, "lane-title"), node("span", rows.length, "lane-count"));
+        head.append(toggle);
+        const list = node("div", undefined, "lane-list");
+        section.append(head, list);
+        const compact = !term && ["past", "done", "decision", "other"].includes(kind) && groups.size > 1;
+        const expanded = term ? true : expandedGroups.get(key) ?? !compact;
+        toggle.setAttribute("aria-expanded", String(expanded));
+        list.hidden = !expanded;
+        toggle.onclick = () => {
+          list.hidden = !list.hidden;
+          expandedGroups.set(key, !list.hidden);
+          toggle.setAttribute("aria-expanded", String(!list.hidden));
+        };
+        let shown = 0;
+        const more = node("button", undefined, "text-button");
+        more.type = "button";
+        function append(limit) {
+          more.remove();
+          for (const {row, kind} of rows.slice(shown, limit)) list.append(entry(row, result, refresh, now, kind, byChat));
+          shown = Math.min(limit, rows.length);
+          if (shown < rows.length) {
+            more.textContent = "展开更多 · 剩余 " + (rows.length - shown) + " 条";
+            list.append(more);
+          }
+        }
+        more.onclick = () => {
+          const first = shown;
+          counts.set(key, shown + 6);
+          append(shown + 6);
+          list.querySelectorAll("summary")[first].focus();
+        };
+        append(counts.get(key) || (groups.size === 1 ? 8 : 3));
+        if (split) columns[order % 2].append(section);
+        else body.append(section);
+        order++;
+      }
+      if (focus) modes.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
     }
     refresh();
     target.refreshBrief = refresh;
     const note = result.mode === "offline" ? "本地规则筛选，待办不一定由你负责。" : "模型按批提炼，请核对变更和责任人。";
-    target.append(node("p", `${note}未引用 ${folded} 条消息，其中 ${result.unparsed_messages} 条媒体未解析。`, "field-note"));
+    target.append(node("p", `${note}媒体未解析 ${result.unparsed_messages} 条。`, "field-note"));
     target.hidden = target.id === "auto-brief" && !el("digest-result").hidden;
     if (target.hidden) el("brief-back").hidden = false;
   }
   document.addEventListener("brief-ready", event => render(event.detail, el("auto-brief")));
   el("brief-back").onclick = () => {
     el("auto-brief").refreshBrief?.();
-    el("auto-brief").hidden = false;
+    el("auto-brief").hidden = !el("auto-brief").childElementCount;
     el("digest-result").hidden = true;
     el("brief-back").hidden = true;
     status("");
@@ -221,7 +359,7 @@
       const panel = el(id);
       if (panel.hidden || !panel.querySelector(".deadline") || panel.querySelector("details[open]")) continue;
       const active = panel.contains(document.activeElement);
-      if (active && !document.activeElement.closest(".brief-nav")) continue;
+      if (active) continue;
       panel.refreshBrief?.(active);
     }
   }

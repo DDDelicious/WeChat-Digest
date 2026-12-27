@@ -167,7 +167,11 @@ async function runQuery(append = false) {
     $("results-title").textContent = data.total ? "正在提取重点…" : "暂无消息";
     const account = state.accounts.find((item) => item.id === query.account);
     const scope = query.mode === "all" ? "全部已采集会话" : account?.conversations.find((item) => item.conversation === query.conversation)?.title;
-    $("range-caption").textContent = `${account?.label || "所选账号"} · ${scope || "单个会话"} · ${data.range.start.slice(0, 19).replace("T", " ")} 至 ${data.range.end_exclusive.slice(0, 19).replace("T", " ")}（不含结束时间）`;
+    const end = Date.parse(data.range.end_exclusive);
+    const days = data.range.start.includes("T00:00:00") && data.range.end_exclusive.includes("T00:00:00");
+    const interval = days ? data.range.start.slice(0, 10) + " 至 " + beijingInput(end - 1000).slice(0, 10)
+      : data.range.start.slice(0,19).replace("T"," ") + " 至 " + data.range.end_exclusive.slice(0,19).replace("T"," ") + "（不含）";
+    $("range-caption").textContent = [account?.label, scope, interval].filter(Boolean).join("  ·  ");
     $("notice").textContent = "";
     $("load-more").hidden = !state.cursor;
     if (data.total) {
@@ -242,7 +246,11 @@ async function loadCatalog() {
   }
 }
 
-form.addEventListener("submit", (event) => { event.preventDefault(); runQuery(); });
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await runQuery();
+  if (window.matchMedia?.("(max-width: 760px)").matches) $("results").focus();
+});
 form.addEventListener("input", invalidate);
 $("account").addEventListener("change", () => { updateConversations(); invalidate(); });
 for (const input of form.querySelectorAll('input[name="mode"]')) input.addEventListener("change", updateConversationMode);

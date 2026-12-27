@@ -12,6 +12,25 @@ def brief(*texts):
 
 
 class BriefTests(unittest.TestCase):
+    def test_numbered_notice_is_not_a_single_task(self):
+        result = brief("1、请上传实验材料 2、组会改到周三 3、答辩地点另行通知")
+        self.assertEqual([r["kind"] for r in result["items"]], ["change", "todo", "uncertain"])
+        self.assertTrue(all(r["evidence"] == ["m1"] for r in result["items"]))
+
+    def test_related_deadline_qualifier_stays_with_request(self):
+        data = brief("今晚八点截止，请提交实验报告。")
+        self.assertEqual(len(data["items"]), 1)
+        self.assertIn("实验报告", data["items"][0]["text"])
+
+    def test_multiple_actions_with_independent_topics(self):
+        data = brief("请核对名单，组会换到周三。收到！")
+        self.assertEqual([r["kind"] for r in data["items"]], ["change", "todo"])
+
+    def test_dates_and_negation_are_not_list_numbers_or_tasks(self):
+        data = brief("12、13号有考试。无需参加，请提交材料的同学忽略。")
+        self.assertIn("12、13号有考试", str(data["items"]))
+        self.assertNotIn("todo", [row["kind"] for row in data["items"]])
+
     def test_busy_reader(self):
         data = brief("明天下午三点开组会。", "记得周五之前提交实验报告。",
                      "组会时间改成下午四点了。", "晚上一起去吃火锅。")
