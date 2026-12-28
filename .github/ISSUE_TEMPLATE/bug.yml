@@ -1,0 +1,26 @@
+name: 问题反馈
+description: 报告界面、分类或运行问题
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: "这里的内容公开可见。请仅使用虚构消息，不要附上原始日志、聊天记录、账号或密钥。"
+  - type: input
+    id: version
+    attributes:
+      label: 版本与环境
+      placeholder: Windows 11 x64，v0.1.0-beta.1 演示包
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤与虚构示例
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期和实际结果
+    validations:
+      required: true

@@ -8,11 +8,10 @@ import zipfile
 
 RUNTIME = "python-3.11.9-embed-amd64.zip"
 CHECKSUM = "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
-FILES = """README.md LICENSE THIRD_PARTY_NOTICES.md Start-Demo.cmd Start-Query.cmd
-Start-Collector.cmd app.py brief.py collection.py collector.py daily.py deadlines.py
-demo.py digest.py message_query.py message_store.py model_client.py probe.py
-requirements-probe.txt wechat_source.py web/index.html web/styles.css web/app.js
-web/collection.js web/digest.js web/favicon.svg""".split()
+FILES = """DEMO.md LICENSE THIRD_PARTY_NOTICES.md Start-Demo.cmd
+app.py brief.py collection.py collector.py daily.py deadlines.py
+demo.py digest.py message_query.py message_store.py model_client.py
+web/index.html web/styles.css web/app.js web/collection.js web/digest.js web/favicon.svg""".split()
 
 
 def git(*args):
@@ -34,7 +33,7 @@ def build():
     for path in git("ls-tree", "-r", "--name-only", tree).decode().splitlines():
         data = git("show", f"{tree}:{path}")
         check(data)
-        if path in FILES or re.fullmatch(r"docs/[\w-]+\.md", path):
+        if path in FILES:
             files[path] = data.replace(b"\n", b"\r\n") if path.endswith(".cmd") else data
     if not set(FILES) <= files.keys():
         raise ValueError("Missing distribution files")
@@ -46,11 +45,14 @@ def build():
             if name == "python311._pth":
                 data += b"\r\n..\r\n"
             files["runtime/" + name] = data
-    output = Path("exports/WeChat-Digest-Windows-x64.zip")
+    output = Path("exports/WeChat-Digest-v0.1.0-beta.1-Windows-x64-Demo.zip")
     output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as package:
         for name, data in files.items():
-            package.writestr("WeChat-Digest/" + name, data)
+            check(data)
+            info = zipfile.ZipInfo("WeChat-Digest/" + name)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            package.writestr(info, data)
     with zipfile.ZipFile(output) as package:
         if package.testzip() or len(package.namelist()) != len(files):
             raise ValueError("Bad output archive")

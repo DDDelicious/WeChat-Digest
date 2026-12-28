@@ -1,0 +1,17 @@
+name: 功能建议
+description: 描述想解决的问题和使用场景
+title: "[Feature] "
+body:
+  - type: textarea
+    id: example
+    attributes:
+      label: 使用场景
+      description: 请用虚构的例子描述目前遇到的困难，不要粘贴真实消息。
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: 希望简报如何呈现
+    validations:
+      required: true

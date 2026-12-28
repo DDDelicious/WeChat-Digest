@@ -10,7 +10,6 @@ import time
 import traceback
 
 from message_store import MessageStore, utc_now
-from probe import write_json
 
 ROOT = Path(__file__).resolve().parent
 PRIVATE = ROOT / ".private"
@@ -46,6 +45,7 @@ def collect_once(source, store: MessageStore, conversations: list[str], on_error
 
 
 def main(argv=None) -> int:
+    from probe import write_json
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true", help="read once and exit")
     parser.add_argument("--interval", type=float, default=60, help="seconds between completed polls (>=5)")
