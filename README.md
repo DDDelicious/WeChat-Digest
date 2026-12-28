@@ -8,7 +8,9 @@
 
 A local-first Windows app that groups WeChat messages into deadlines, tasks and schedule changes, with links back to the original messages. AI summaries are optional.
 
-**[下载 Windows x64 演示包](https://github.com/DDDelicious/WeChat-Digest/releases/download/v0.1.0-beta.1/WeChat-Digest-v0.1.0-beta.1-Windows-x64-Demo.zip)** · [版本说明](https://github.com/DDDelicious/WeChat-Digest/releases/tag/v0.1.0-beta.1) · [使用指南](docs/windows.md) · [反馈问题](https://github.com/DDDelicious/WeChat-Digest/issues/new/choose)
+**[下载 Windows x64 · Beta 2](https://github.com/DDDelicious/WeChat-Digest/releases/download/v0.1.0-beta.2/WeChat-Digest-v0.1.0-beta.2-Windows-x64.zip)** · [版本说明](https://github.com/DDDelicious/WeChat-Digest/releases/tag/v0.1.0-beta.2) · [使用指南](docs/windows.md) · [反馈问题](https://github.com/DDDelicious/WeChat-Digest/issues/new/choose)
+
+**Beta 2 支持模拟演示和只读本地库。** 下载包不会连接微信或自动获取新消息。已有 WeChat Digest 格式消息库的用户可以定时整理库中内容，消息库需由其他程序更新。
 
 ![模拟会话中的离线简报，分栏显示实验报告截止时间、分组待办、组会改期和待确认事项](docs/workspace.png)
 
@@ -16,17 +18,17 @@ A local-first Windows app that groups WeChat messages into deadlines, tasks and 
 
 ## 先试一下
 
-完整解压 Windows x64 演示包，双击 `Start-Demo.cmd`。浏览器会自动打开，演示无需安装 Python、登录微信或配置 API。请保持终端运行，结束时按 `Ctrl+C`。
+完整解压 Windows x64 压缩包，双击 `Start-Demo.cmd`。浏览器会自动打开，演示无需安装 Python、登录微信或配置 API。请保持终端运行，结束时按 `Ctrl+C`。
 
 1. 在「按事项」里找到「安排变更」，点「2 条原文」核对组会时间。
 2. 切换到「按会话」，搜索“实验报告”，查看截止时间。
 3. 勾选一项待办，在「已处理」里取消勾选即可恢复。
 
-演示包只使用模拟数据。网页中的采集按钮也只操作示例会话。需要测试真实数据的用户请先阅读[兼容性与数据边界](docs/windows.md#数据边界)。源码版演示可在 Python 3.11 下运行 `python demo.py --open`。
+演示入口的采集按钮只操作示例会话。已有本项目生成的 `messages.sqlite3` 时，双击 `Start-Workspace.cmd` 选择该文件，按[本地库指南](docs/windows.md)设置日报。请勿选择微信数据库。源码版演示可在 Python 3.11 下运行 `python demo.py --open`。
 
 ## 可以做什么
 
-开发版增加了[只读本地库模式](docs/windows.md)和大批量日报。当前公开下载的 beta.1 仍为模拟演示版。
+本地简报每次最多处理 20,000 条消息、240 万字符。超限时请分时段查询。
 
 | 想知道什么 | 在哪里看 |
 | --- | --- |
