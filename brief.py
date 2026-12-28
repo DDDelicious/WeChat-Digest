@@ -1,5 +1,6 @@
 """Rank local signals and validated model items without sending any data."""
 import re
+from itertools import islice
 from hashlib import sha256
 
 from deadlines import deadline
@@ -68,9 +69,19 @@ def candidates(sources, groups):
                 yield kind, part.strip(), [ref]
 
 
+def batched_candidates(sources, groups):
+    """Keep reference IDs global. Merge decisions must span batch boundaries."""
+    if groups is not None:
+        yield from candidates(sources, groups)
+        return
+    entries = iter(sources.items())
+    while page := dict(islice(entries, 200)):
+        yield from candidates(page, None)
+
+
 def summarize(sources, groups=None):
     items, recent, repeats = [], {}, {}
-    for kind, text, refs in candidates(sources, groups):
+    for kind, text, refs in batched_candidates(sources, groups):
         refs = sorted(refs, key=lambda ref: sources[ref]["sent_at"])
         source = sources[refs[-1]]
         chat, stamp = source["conversation"], source["sent_at"]
@@ -98,7 +109,8 @@ def summarize(sources, groups=None):
                     and prior["kind"] != "uncertain" and CLOCK.search(prior["text"])
                     and (CLOCK.search(text) or "取消" in text or "延期" in text)):
                 prior["superseded"] = True
-                evidence.update(prior["evidence"])
+                # Transfer the chain instead of copying every earlier correction.
+                evidence = prior.pop("evidence")
                 if not topic:
                     topic = prior["topic"]
                     text = (topic or "上一条安排") + " · " + text

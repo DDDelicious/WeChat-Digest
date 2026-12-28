@@ -150,12 +150,25 @@
     details.append(summary);
     details.addEventListener("toggle", () => {
       if (!details.open || details.childElementCount > 1) return;
-      for (const ref of row.evidence) {
-        const evidence = result.sources[ref];
-        const quote = node("blockquote");
-        quote.append(node("p", `${evidence.sent_at_text.slice(0, 19).replace("T", " ")} · ${evidence.sender}`, "field-note"), node("p", evidence.content));
-        details.append(quote);
+      const more = node("button", undefined, "text-button");
+      more.type = "button";
+      let index = 0;
+      function appendEvidence() {
+        for (const ref of row.evidence.slice(index, index + 20)) {
+          const evidence = result.sources[ref];
+          const quote = node("blockquote");
+          quote.append(node("p", `${evidence.sent_at_text.slice(0, 19).replace("T", " ")} · ${evidence.sender}`, "field-note"), node("p", evidence.content));
+          details.insertBefore(quote, more.parentNode ? more : null);
+        }
+        index += 20;
+        if (index >= row.evidence.length) more.remove();
+        else {
+          more.textContent = "查看更多原文 · 剩余 " + (row.evidence.length - index) + " 条";
+          details.append(more);
+        }
       }
+      more.onclick = appendEvidence;
+      appendEvidence();
     });
     article.append(title, details);
     return article;

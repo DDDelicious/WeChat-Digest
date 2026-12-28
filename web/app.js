@@ -233,7 +233,8 @@ async function loadCatalog() {
       $("results-title").textContent = "等待采集消息";
       $("shown-count").textContent = "";
       $("range-caption").textContent = "";
-      setEmpty("还没有已采集的消息", "展开上方设置，保存采集范围并点击「采集一轮」。");
+      setEmpty("还没有已采集的消息", document.body.dataset.localStore ?
+        "所选消息库为空，请在数据源更新后刷新。" : "展开上方设置，保存采集范围并点击「采集一轮」。");
     } else if ($("account").value) await runQuery();
     else $("notice").textContent = "请选择一个账号；不同账号的消息分别查询。";
   } catch (error) {

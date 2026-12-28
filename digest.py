@@ -12,8 +12,9 @@ from collection import CollectionSettings, atomic_json
 from message_store import utc_now
 from model_client import ChatClient, DigestError, ModelSettings, endpoint_info
 
-MAX_MESSAGES = 2000
-MAX_CHARACTERS = 240000
+# All original messages remain available for evidence in the browser.
+MAX_MESSAGES = 20_000
+MAX_CHARACTERS = 2_400_000
 BATCH_CHARACTERS = 6000
 MAX_BATCHES = 60
 
@@ -27,11 +28,14 @@ def read_snapshot(reader, selection, **filters):
         raise DigestError("摘要查询条件不完整，请重新选择范围。")
     if any(not isinstance(value, str) for value in selection.values()):
         raise DigestError("摘要查询条件无效，请重新选择范围。")
-    messages, cursor, total = [], "", None
+    messages, cursor, total, characters = [], "", None, 0
     while True:
         page = reader.query(**selection, **filters, limit=200, cursor=cursor)
         if page["total"] > MAX_MESSAGES:
             raise SnapshotTooLarge(f"本次最多处理 {MAX_MESSAGES} 条消息，请缩小时间范围。")
+        characters += sum(len(m["content"]) for m in page["messages"])
+        if characters > MAX_CHARACTERS:
+            raise SnapshotTooLarge("本次消息正文过长，请缩小时间范围。")
         total = page["total"]
         messages.extend(page["messages"])
         cursor = page["next_cursor"]
@@ -39,8 +43,6 @@ def read_snapshot(reader, selection, **filters):
             break
     if len(messages) != total:
         raise DigestError("读取期间消息已变化，请重新准备摘要。")
-    if sum(len(m["content"]) for m in messages) > MAX_CHARACTERS:
-        raise SnapshotTooLarge("本次消息正文过长，请缩小时间范围。")
     return messages, page["range"]
 
 
@@ -135,7 +137,7 @@ class DigestService:
             plan["job_id"] = job_id
             self.jobs[job_id] = {"job_id": job_id, "status": "running", "completed_batches": 0,
                                  "total_batches": len(plan["batches"]), "result": None, "error": None}
-            while len(self.jobs) > 8:
+            while len(self.jobs) > 4:
                 self.jobs.popitem(last=False)
             threading.Thread(target=self._run, args=(job_id, plan), daemon=True).start()
             return {"job_id": job_id}
@@ -165,16 +167,15 @@ class DigestService:
 def build_result(plan, client_factory, progress):
     groups = []
     client = client_factory(plan["config"]) if plan["config"]["mode"] == "model" else None
-    for index, batch in enumerate(plan["batches"], 1):
-        if client:
-            items = client.summarize(batch["messages"])
-        else:
-            items = []
+    for index, batch in enumerate(plan["batches"] if client else (), 1):
+        items = client.summarize(batch["messages"])
         groups.append({"conversation": batch["conversation"], "batch": index,
                        "title": plan["sources"][batch["messages"][0]["ref"]]["conversation_title"],
                        "start": batch["messages"][0]["time"], "end": batch["messages"][-1]["time"],
                        "items": items})
         progress(index)
+    if not client:
+        progress(len(plan["batches"]))
     result = {"version": 1, "mode": plan["config"]["mode"], "created_at": utc_now(),
               "account": plan["selection"]["account"],
               "prepared_at": plan["prepared_at"], "range": plan["range"],

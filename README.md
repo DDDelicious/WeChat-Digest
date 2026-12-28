@@ -26,6 +26,8 @@ A local-first Windows app that groups WeChat messages into deadlines, tasks and 
 
 ## 可以做什么
 
+开发版增加了[只读本地库模式](docs/windows.md)和大批量日报。当前公开下载的 beta.1 仍为模拟演示版。
+
 | 想知道什么 | 在哪里看 |
 | --- | --- |
 | 有哪些事情快截止了？ | 「优先处理」按明确的期限排序，24 小时内显示剩余时间。 |

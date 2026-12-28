@@ -1,6 +1,19 @@
 "use strict";
 (() => {
   const el = (id) => document.getElementById(id);
+  const local = document.body.dataset.localStore === "true";
+  if (local) {
+    document.querySelector('[data-panel="source-scan"]').textContent = "日报范围";
+    const panel = el("source-scan").closest("details");
+    panel.querySelector("summary").textContent = "日报范围设置";
+    panel.querySelector(".setup-copy").textContent = "读取所选消息库中的会话。仅影响自动日报，手动查询仍可查看其他会话。";
+    panel.querySelector("legend").textContent = "日报会话范围";
+    panel.querySelector('[value="selected"]').nextSibling.textContent = " 仅勾选会话";
+    el("source-scan").textContent = "读取本地会话";
+    el("source-collect").hidden = true;
+    el("daily-enabled").closest("details").querySelector(".setup-copy").textContent =
+      "保持工作台运行。到点读取库中前一天的消息，不会连接微信。消息库需要由其他程序持续更新。";
+  }
   const token = document.querySelector('meta[name="digest-token"]').content;
   let catalog = null, plan = null, running = false;
   const inputs = () => [...el("source-list").querySelectorAll('input[type="checkbox"]')];
@@ -27,7 +40,7 @@
     el("source-collect").disabled = running || !saved;
     el("source-save").disabled = running || (!all && !names.length);
     el("source-scan").disabled = running;
-    el("source-count").textContent = `${catalog?.conversations.length || 0} 个可识别会话 · ${all ? "全部采集" : `已选 ${names.length} 个`}；搜索只筛选列表，不改变范围。`;
+    el("source-count").textContent = `${catalog?.conversations.length || 0} 个可识别会话 · ${all ? "全部会话" : `已选 ${names.length} 个`}；搜索只筛选列表，不改变范围。`;
   }
   function render(data) {
     catalog = data.catalog; plan = data.plan;
@@ -46,7 +59,7 @@
       input.dataset.selected = String(input.checked);
       input.addEventListener("change", () => { input.dataset.selected = String(input.checked); sync(); });
       const name = document.createElement("span");
-      name.textContent = `${item.title} · ${item.kind === "group" ? "群聊" : item.kind === "helper" ? "测试会话" : "私聊"}`;
+      name.textContent = local ? item.title : `${item.title} · ${item.kind === "group" ? "群聊" : item.kind === "helper" ? "测试会话" : "私聊"}`;
       label.append(input, name); fragment.append(label);
     }
     el("source-list").replaceChildren(fragment);
@@ -57,13 +70,14 @@
   }
   async function action(operation) {
     running = true; sync();
-    message(operation === "scan" ? "正在扫描本机微信，可能需要几十秒…" : operation === "save" ? "正在保存范围…" : "正在采集已保存范围，请保持微信登录…");
+    message(local ? "正在更新本地范围…" : operation === "scan" ? "正在扫描本机微信，可能需要几十秒…" : operation === "save" ? "正在保存范围…" : "正在采集已保存范围，请保持微信登录…");
     try {
       if (operation === "scan") render(await request("/api/source/scan", {}));
       else if (operation === "save") {
         const data = await request("/api/source/plan", { account: catalog.account, catalog_id: catalog.catalog_id,
           mode: mode(), conversations: mode() === "all" ? [] : selected() });
-        plan = data.plan; document.dispatchEvent(new Event("scope-saved")); message("范围已保存。可以采集一轮，或运行 Start-Collector.cmd 持续采集。");
+        plan = data.plan; document.dispatchEvent(new Event("scope-saved"));
+        message(local ? "范围已保存。请在每日简报中设置时间并保存。" : "范围已保存。可以采集一轮，或运行 Start-Collector.cmd 持续采集。");
       } else {
         const data = await request("/api/source/collect", {});
         const count = (key) => data.conversations.reduce((sum, item) => sum + (item[key] || 0), 0);

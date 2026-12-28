@@ -26,7 +26,7 @@ class Daily:
     def __init__(self, reader, collection):
         self.reader = reader
         self.collection = collection
-        self.root = reader.path.parent
+        self.root = collection.settings.private
         self.path = self.root / "daily.json"
         self.folder = self.root / "daily"
         self.stop = threading.Event()
@@ -122,7 +122,7 @@ class Daily:
                 state.update(status="当日消息超限，请按时段手动整理。", due=str(due + DAY))
                 state.pop("retry", None)
             except Exception:
-                state.update(status="生成失败，15 分钟后重试。请检查微信登录、采集范围和本地存储。",
+                state.update(status="生成失败，15 分钟后重试。请检查消息来源、会话范围和本地存储。",
                              retry=now.timestamp() + 900)
             atomic_json(self.path, state)
 
@@ -131,7 +131,7 @@ class Daily:
         path = self.folder / f"{day}-{state['scope']}.json"
         outcome = ""
         if not path.exists():
-            state.update(status=f"正在采集并整理 {day} 的消息")
+            state.update(status=f"正在整理 {day} 的消息")
             atomic_json(self.path, state)
             collected = self.collection.perform("daily", plan)
             if collected["status"] != "ok":
@@ -140,11 +140,15 @@ class Daily:
                              start=f"{day}T00:00", end=f"{due}T00:00")
             messages, window = read_snapshot(self.reader, selection, included=collected["included"])
             self.collection.settings.decorate({"messages": messages}, plan["account"])
-            sources, batches = make_batches(messages)
+            consent = state.get("consent")
+            if consent:
+                sources, batches = make_batches(messages)
+            else:
+                sources = {f"m{i}": row for i, row in enumerate(messages, 1)}
+                batches = []
             job = dict(selection=selection, range=window, sources=sources, batches=batches,
                        prepared_at=utc_now(), config={"mode": "offline"})
             result = build_result(job, None, lambda _: None)
-            consent = state.get("consent")
             if consent and batches:
                 outcome = " · 已用本地规则"
                 try:

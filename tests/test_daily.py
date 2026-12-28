@@ -153,6 +153,7 @@ class DailyTests(unittest.TestCase):
         self.daily.tick(self.now + timedelta(minutes=15))
         self.assertEqual(self.latest()["message_count"], 0)
 
+    @patch("digest.MAX_CHARACTERS", 240000)
     def test_oversized_day_does_not_block_following_day(self):
         self.rows = [message(1, self.rows[1].sent_at, content="x" * 240001)]
         self.daily.tick(self.now)

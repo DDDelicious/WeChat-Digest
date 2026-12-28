@@ -12,6 +12,13 @@ def brief(*texts):
 
 
 class BriefTests(unittest.TestCase):
+    def test_correction_across_pages_retains_both_references(self):
+        data = brief("明天下午三点开组会。", *(["收到"] * 2000), "组会改到下午四点。")
+        self.assertEqual(len(data["items"]), 1)
+        self.assertEqual(data["items"][0]["kind"], "change")
+        self.assertEqual(data["items"][0]["evidence"], ["m1", "m2002"])
+        self.assertEqual(data["folded"], 2000)
+
     def test_numbered_notice_is_not_a_single_task(self):
         result = brief("1、请上传实验材料 2、组会改到周三 3、答辩地点另行通知")
         self.assertEqual([r["kind"] for r in result["items"]], ["change", "todo", "uncertain"])

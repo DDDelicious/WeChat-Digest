@@ -6,7 +6,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets
-import traceback
 import threading
 from daily import Daily
 from urllib.parse import parse_qs, urlsplit
@@ -94,6 +93,9 @@ class QueryHandler(BaseHTTPRequestHandler):
                     content = (self.server.web / "index.html").read_text(encoding="utf-8")
                     if getattr(self.server, "demo", False):
                         content = content.replace("本地消息工作台", "演示模式 · 仅模拟消息 · 退出后清空")
+                    if getattr(self.server, "local_store", False):
+                        content = content.replace("<body>", '<body data-local-store="true">')
+                        content = content.replace("本地消息工作台", "本地消息库 · 只读 · 不连接微信")
                     body = content.replace("__SESSION_TOKEN__", self.server.token).encode()
                     content_type = "text/html; charset=utf-8"
                 else:
@@ -151,12 +153,12 @@ class QueryHandler(BaseHTTPRequestHandler):
             self._json(503, {"error": str(error)})
         except (BrokenPipeError, ConnectionResetError):
             pass
-        except Exception:
+        except Exception as error:
             try:
-                log = self.server.reader.path.parent / "query-errors.log"
+                log = self.server.collection.settings.private / "query-errors.log"
                 log.parent.mkdir(parents=True, exist_ok=True)
                 with log.open("a", encoding="utf-8") as stream:
-                    traceback.print_exc(file=stream)
+                    stream.write(type(error).__name__ + "\n")
             except OSError:
                 pass
             self._json(500, {"error": "查询暂时失败，诊断已留在本机私有目录。"})
