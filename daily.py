@@ -46,6 +46,8 @@ class Daily:
         return load_json(self.collection.settings.plan_path)
 
     def cloud_offer(self):
+        if getattr(self.collection, "previews_only", False):
+            return None  # Notification titles cannot establish account or sender identity.
         plan = self.plan()
         if not plan or plan.get("mode") != "selected" or not plan.get("conversations"):
             return None

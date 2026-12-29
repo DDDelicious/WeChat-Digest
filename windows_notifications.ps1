@@ -2,7 +2,8 @@
 param(
     [ValidateSet('Status', 'TestMarker', 'Watch')]
     [string]$Mode = 'Status',
-    [ValidateRange(1, 60)][int]$Interval = 5
+    [ValidateRange(1, 60)][int]$Interval = 5,
+    [int]$OwnerId = 0
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -12,7 +13,7 @@ function Write-Frame($Value) {
 }
 
 try {
-    if ($Mode -eq 'Watch' -and ![Console]::IsOutputRedirected) {
+    if ($Mode -eq 'Watch' -and ($OwnerId -le 0 -or ![Console]::IsOutputRedirected)) {
         Write-Frame @{error='private_pipe_required'}
         exit 2
     }
@@ -29,6 +30,7 @@ try {
     $names = @('WeChat', 'Weixin', ([string][char]0x5fae + [char]0x4fe1))
     $since = [DateTimeOffset]::UtcNow
     do {
+        if ($Mode -eq 'Watch' -and !(Get-Process -Id $OwnerId -ErrorAction SilentlyContinue)) { exit 0 }
         if ($listener.GetAccessStatus().ToString() -ne 'Allowed') {
             Write-Frame @{error='permission'}
             exit 2

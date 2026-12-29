@@ -4,6 +4,7 @@ from pathlib import Path
 
 from message_store import MessageStore
 from notification_feed import Feed, FeedError, parse_frame, preview
+from notifications import collect, preview_server
 
 
 def toast(number=1, title="课程群", body="今晚交作业"):
@@ -46,3 +47,19 @@ class NotificationTests(unittest.TestCase):
             with self.assertRaises(FeedError) as error:
                 parse_frame(line)
             self.assertNotIn("private-text", str(error.exception))
+
+    def test_workspace_reports_coverage_and_stops_on_revocation(self):
+        def fixture(store):
+            yield Feed(store).accept([toast(), toast(title="组会")])
+            self.assertEqual(server.preview_status, {"changes": 2})
+            raise FeedError("private-text")
+
+        with tempfile.TemporaryDirectory() as folder, preview_server(Path(folder)) as server:
+            collect(server, fixture)
+            self.assertTrue(server.daily.stop.is_set())
+            self.assertIn("error", server.preview_status)
+            self.assertNotIn("private-text", str(server.preview_status))
+            self.assertEqual(server.reader.catalog()["accounts"][0]["total"], 2)
+            self.assertIsNone(server.daily.cloud_offer())
+            self.assertEqual(server.digest.brief(dict(account="notification-preview", mode="conversation",
+                conversation="组会", start="2026-01-01T00:00", end="2026-01-04T00:00"))["message_count"], 1)

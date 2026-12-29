@@ -96,6 +96,9 @@ class QueryHandler(BaseHTTPRequestHandler):
                     if getattr(self.server, "local_store", False):
                         content = content.replace("<body>", '<body data-local-store="true">')
                         content = content.replace("本地消息工作台", "本地消息库 · 只读 · 不连接微信")
+                    if hasattr(self.server, "preview_status"):
+                        content = content.replace("本地消息库 · 只读 · 不连接微信", "通知预览 · 按标题归组 · 可能遗漏")
+                        content = content.replace('data-local-store="true"', 'data-local-store="true" data-previews="true"')
                     body = content.replace("__SESSION_TOKEN__", self.server.token).encode()
                     content_type = "text/html; charset=utf-8"
                 else:
@@ -110,7 +113,9 @@ class QueryHandler(BaseHTTPRequestHandler):
             if not secrets.compare_digest(self.headers.get("X-Digest-Token", "").encode(), self.server.token.encode()):
                 self._json(403, {"error": "本地会话已失效，请刷新页面。"})
                 return
-            if url.path == "/api/catalog":
+            if url.path == "/api/preview-status" and hasattr(self.server, "preview_status"):
+                self._json(200, self.server.preview_status)
+            elif url.path == "/api/catalog":
                 self._json(200, self.server.collection.settings.decorate(self.server.reader.catalog()))
             elif url.path == "/api/daily":
                 self._json(200, self.server.daily.status())

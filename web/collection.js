@@ -11,8 +11,9 @@
     panel.querySelector('[value="selected"]').nextSibling.textContent = " 仅勾选会话";
     el("source-scan").textContent = "读取本地会话";
     el("source-collect").hidden = true;
-    el("daily-enabled").closest("details").querySelector(".setup-copy").textContent =
-      "保持工作台运行。到点读取库中前一天的消息，不会连接微信。消息库需要由其他程序持续更新。";
+    el("daily-enabled").closest("details").querySelector(".setup-copy").textContent = document.body.dataset.previews
+      ? "只整理已收到的通知预览。同名会话可能混合，日报范围不限制预览采集。"
+      : "保持工作台运行。到点读取库中前一天的消息，不会连接微信。消息库需要由其他程序持续更新。";
   }
   const token = document.querySelector('meta[name="digest-token"]').content;
   let catalog = null, plan = null, running = false;

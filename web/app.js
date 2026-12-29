@@ -262,6 +262,23 @@ for (const id of ["start", "end"]) $(id).addEventListener("input", () => {
   for (const button of document.querySelectorAll("[data-range]")) button.setAttribute("aria-pressed", "false");
 });
 $("refresh").addEventListener("click", loadCatalog);
+
+if (document.body.dataset.previews) {
+  const note = $("preview-status");
+  note.hidden = false;
+  async function updatePreviewStatus() {
+    try {
+      const data = await api("/api/preview-status");
+      note.textContent = data.error || (data.changes
+        ? `本次新增或更新 ${data.changes} 条预览，点击刷新查看。免打扰、隐藏和合并通知可能遗漏。`
+        : "等待新的微信系统通知。尚未识别预览，不能据此判断没有新消息。");
+    } catch {
+      note.textContent = "通知工作台连接中断，请检查启动窗口。";
+    }
+    setTimeout(updatePreviewStatus, 5000);
+  }
+  updatePreviewStatus();
+}
 $("load-more").addEventListener("click", () => runQuery(true));
 preset("week");
 loadCatalog();

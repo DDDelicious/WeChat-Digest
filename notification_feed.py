@@ -72,7 +72,8 @@ def watch(store):
     script = Path(__file__).with_name("windows_notifications.ps1")
     shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     feed = Feed(store)
-    with subprocess.Popen([str(shell), "-NoProfile", "-NonInteractive", "-File", str(script), "-Mode", "Watch"],
+    with subprocess.Popen([str(shell), "-NoProfile", "-NonInteractive", "-File", str(script),
+                           "-Mode", "Watch", "-OwnerId", str(os.getpid())],
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                           creationflags=subprocess.CREATE_NO_WINDOW, env={
                               k: v for k, v in os.environ.items()

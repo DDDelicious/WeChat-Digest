@@ -388,6 +388,7 @@
       el("daily-cloud").checked = Boolean(offer && data.consent && offer.scope === data.consent.scope && offer.revision === data.consent.revision);
       el("daily-permission").textContent = offer ?
         `同意每日及补跑时，将已保存的 ${offer.count} 个指定会话中前一日的文本发送至 ${offer.base_url}（${offer.model}），包括已读消息。请核对会话：${offer.selected.join("、")}。` :
+        document.body.dataset.previews ? "通知预览无法核实账号，自动日报仅用本地规则。" :
         "自动外发未开放。请保存固定勾选的会话，并用环境变量配置 DeepSeek Flash。";
       el("daily-enabled").checked = data.enabled;
       el("daily-at").value = data.at;
