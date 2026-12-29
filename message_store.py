@@ -101,7 +101,8 @@ class MessageStore:
     def __exit__(self, *_):
         self.connection.close()
 
-    def ingest(self, account: str, conversation: str, messages: list[Message]) -> dict:
+    def ingest(self, account: str, conversation: str, messages: list[Message], *, incremental=False) -> dict:
+        """A delta only describes new events. Absence from a delta is not a deletion."""
         if not account or not conversation:
             raise ValueError("account and conversation are required")
         unique = {}
@@ -145,7 +146,7 @@ class MessageStore:
             total, maximum = self.connection.execute(
                 "SELECT COUNT(*),MAX(sent_at) FROM messages WHERE account=? AND conversation=?",
                 (account, conversation)).fetchone()
-            not_observed = total - len(unique)
+            not_observed = 0 if incremental else total - len(unique)
             status = "source_incomplete" if not_observed else "ok"
             self.connection.execute("""
                 INSERT INTO collection_state VALUES (?,?,?,?,?,?,?,?)
