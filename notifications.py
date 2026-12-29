@@ -21,7 +21,7 @@ def preview_server(root):
     return server
 
 
-def collect(server, source=watch):
+def collect(server, source=watch, monitor=None):
     changes = 0
     try:
         with MessageStore(server.reader.path) as store:
@@ -30,31 +30,56 @@ def collect(server, source=watch):
                     return
                 changes += count
                 server.preview_status = {"changes": changes}
+                if monitor:
+                    server.preview_status["row"] = monitor.status
     except (FeedError, OSError, ValueError, sqlite3.Error):
         pass
     if not server.daily.stop.is_set():
-        server.preview_status = {"changes": changes, "error": "预览采集已停止。请检查 Windows 通知权限并重新启动。"}
+        error = ("选区监测已停止。请检查选区和 Windows 文字识别组件，重新启动。" if monitor else
+                 "预览采集已停止。请检查 Windows 通知权限并重新启动。")
+        server.preview_status = {"changes": changes, "error": error}
         server.daily.stop.set()
 
 
 def main():
     if sys.platform != "win32" or not sys.stdin.isatty():
         return 1
-    root = Path(os.environ["LOCALAPPDATA"]) / "WeChat-Digest" / "previews"
-    print("仅保存启动后匹配到的微信系统通知标题和正文，不能补回遗漏消息。")
-    print("通知不含可靠账号标识。同名会话可能混合。仅限单账号使用，切换账号前请退出。")
-    print("保存所有可识别预览，日报选择不限制采集。明文目录：", root)
+    monitor = None
+    root = Path(os.environ["LOCALAPPDATA"]) / "WeChat-Digest"
+    if sys.argv[1:] == ["--row"]:
+        from visible_row import RowMonitor
+        root /= "visible-row"
+        print("单会话实验模式。置顶目标会话，保持列表可见。约每 1.5 秒在本机识别选区。")
+        print("只框住会话名和下一行预览，避开头像与时间。不会保存图片。")
+        print("首次预览不保存。后续变化以识别时间记录，可能误识别、截断或漏掉连续消息。")
+        name = input("请输入要监测的会话名（留空退出）：").strip()
+        if not name or len(name) > 128:
+            return 0
+        monitor = RowMonitor(name)
+    elif not sys.argv[1:]:
+        root /= "previews"
+        print("仅保存启动后匹配到的微信系统通知标题和正文，不能补回遗漏消息。")
+    else:
+        return 1
+    print("预览不含可靠账号标识。同名会话可能混合。仅限单账号使用，切换账号前请退出。")
+    print("日报选择不限制采集。明文目录：", root)
     print("自动日报仅使用本地规则。输入 YES 开启，其他输入取消。Ctrl+C 停止。")
     if input("> ").strip() != "YES":
         return 0
     with preview_server(root) as server:
         print(server.origin, flush=True)
-        worker = threading.Thread(target=collect, args=(server,), daemon=True)
+        if monitor:
+            server.row_mode = True
+            server.preview_status = {"changes": 0, "row": monitor.status}
+        worker = threading.Thread(target=collect, args=(server, monitor.watch if monitor else watch, monitor), daemon=True)
         daily = threading.Thread(target=server.daily.run, daemon=True)
         worker.start()
         daily.start()
         try:
-            webbrowser.open(server.origin)
+            if not monitor:
+                webbrowser.open(server.origin)
+            else:
+                print("查看简报请打开上方地址。选区被遮挡会暂停识别。", flush=True)
             server.serve_forever()
         except KeyboardInterrupt:
             pass

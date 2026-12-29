@@ -63,7 +63,7 @@ flowchart LR
 
 ## 开发与反馈
 
-开发分支新增[Windows 通知预览](docs/notifications.md)。该实验功能需主动开启，仅处理可见的系统通知，未包含在 Beta 2 下载包中。免打扰群和离线期间的消息可能遗漏。
+源码版新增[单会话选区与 Windows 通知预览](docs/notifications.md)。两个入口都需主动开启，仅处理可见预览，未包含在 Beta 2 下载包中。快速连发、免打扰和离线期间的消息可能遗漏。
 
 使用 Python 3.11 在仓库根目录运行 `python -m unittest discover -s tests -v`。自动化测试使用合成数据，无需微信账号或模型密钥。
 

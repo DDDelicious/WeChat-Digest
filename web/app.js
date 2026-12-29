@@ -269,7 +269,9 @@ if (document.body.dataset.previews) {
   async function updatePreviewStatus() {
     try {
       const data = await api("/api/preview-status");
-      note.textContent = data.error || (data.changes
+      if (data.row) {
+        note.textContent = data.row + " · 本次保存 " + data.changes + " 条变化，刷新可查看。";
+      } else note.textContent = data.error || (data.changes
         ? `本次新增或更新 ${data.changes} 条预览，点击刷新查看。免打扰、隐藏和合并通知可能遗漏。`
         : "等待新的微信系统通知。尚未识别预览，不能据此判断没有新消息。");
     } catch {

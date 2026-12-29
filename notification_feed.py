@@ -68,12 +68,11 @@ class Feed:
         return count
 
 
-def watch(store):
-    script = Path(__file__).with_name("windows_notifications.ps1")
+def frames(script_name, *args):
+    script = Path(__file__).with_name(script_name)
     shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    feed = Feed(store)
     with subprocess.Popen([str(shell), "-NoProfile", "-NonInteractive", "-File", str(script),
-                           "-Mode", "Watch", "-OwnerId", str(os.getpid())],
+                           *args, "-OwnerId", str(os.getpid())],
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
                           creationflags=subprocess.CREATE_NO_WINDOW, env={
                               k: v for k, v in os.environ.items()
@@ -81,9 +80,14 @@ def watch(store):
                                                "APPDATA", "PROGRAMDATA", "PROGRAMFILES", "PATH", "PSMODULEPATH"}
                           }) as process:
         try:
-            for line in process.stdout:
-                yield feed.accept(parse_frame(line))
+            yield from process.stdout
             raise FeedError("通知读取进程已退出。")
         finally:
             if process.poll() is None:
                 process.terminate()
+
+
+def watch(store):
+    feed = Feed(store)
+    for line in frames("windows_notifications.ps1", "-Mode", "Watch"):
+        yield feed.accept(parse_frame(line))
