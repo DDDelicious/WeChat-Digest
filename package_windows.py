@@ -9,6 +9,7 @@ import zipfile
 RUNTIME = "python-3.11.9-embed-amd64.zip"
 CHECKSUM = "009d6bf7e3b2ddca3d784fa09f90fe54336d5b60f0e0f305c37f400bf83cfd3b"
 FILES = """DEMO.md LICENSE THIRD_PARTY_NOTICES.md Start-Demo.cmd Start-Workspace.cmd workspace.py
+Start-Notifications.cmd notifications.py notification_feed.py windows_notifications.ps1 docs/notifications.md
 app.py brief.py collection.py collector.py daily.py deadlines.py
 demo.py digest.py message_query.py message_store.py model_client.py
 web/index.html web/styles.css web/app.js web/collection.js web/digest.js web/favicon.svg""".split()
@@ -45,7 +46,7 @@ def build():
             if name == "python311._pth":
                 data += b"\r\n..\r\n"
             files["runtime/" + name] = data
-    output = Path("exports/WeChat-Digest-v0.1.0-beta.2-Windows-x64.zip")
+    output = Path("exports/WeChat-Digest-Notification-Preview-Windows-x64.zip")
     output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as package:
         for name, data in files.items():

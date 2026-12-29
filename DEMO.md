@@ -1,5 +1,7 @@
 # WeChat Digest · Windows x64 试用版
 
+本次实验构建新增 `Start-Notifications.cmd`。请先阅读[通知预览说明](docs/notifications.md)。开启后将保存能识别的微信系统通知，不能覆盖所有消息。
+
 ## 使用已有消息库
 
 双击 `Start-Workspace.cmd` 选择可信的 WeChat Digest `messages.sqlite3` 文件。工作台只读查询该库，不连接微信。单账号库可在「日报范围」中选择会话，保存后设置每日简报。到点读取库中前一天的消息，需保持工作台运行并由外部程序更新消息库。多账号请手动分账号查询。
