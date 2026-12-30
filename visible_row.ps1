@@ -1,5 +1,5 @@
-# Interactive, opt-in single-row OCR. The console must stay open.
-param([int]$OwnerId)
+# Interactive, opt-in OCR for explicitly selected rows. The console must stay open.
+param([int]$OwnerId, [ValidateRange(1,3)][int]$Count=1)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 if ($OwnerId -le 0 -or ![Console]::IsOutputRedirected) { exit 2 }
@@ -58,6 +58,7 @@ public class BoundsCheck {
 }
 "@
 $null=[BoundsCheck]::SetProcessDPIAware()
+function Select-Region([int]$Index) {
 $form=[Windows.Forms.Form]::new()
 $form.FormBorderStyle='None'
 $form.StartPosition='Manual'
@@ -83,7 +84,7 @@ $form.Add_MouseUp({$form.Close()})
 $timer=[Windows.Forms.Timer]::new()
 $timer.Interval=100000
 $timer.Add_Tick({$script:box=$null;$form.Close()})
-$answer=[Windows.Forms.MessageBox]::Show('Select exactly TWO lines: pinned Weixin chat title and preview. Exclude avatar and time. Esc cancels.','WeChat Digest - local preview','OKCancel','Information','Button1',[Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly)
+$answer=[Windows.Forms.MessageBox]::Show('Select exactly TWO lines: pinned Weixin chat title and preview. Exclude avatar and time. Esc cancels.',"WeChat Digest - $Index / $Count",'OKCancel','Information','Button1',[Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly)
 if($answer -ne 'OK'){Write-Output 'cancelled';exit 0}
 $timer.Start()
 $null=$form.ShowDialog()
@@ -94,8 +95,10 @@ $b=$script:box
 if(!$b){Write-Output 'cancelled';exit 0}
 if($b.Width -lt 32 -or $b.Height -lt 10 -or $b.Width -gt 800 -or $b.Height -gt 185){Write-Output 'invalid size';exit 0}
 Start-Sleep -Milliseconds 350
+return $b
+}
 
-function Get-RegionOwner {
+function Get-RegionOwner($b) {
  $owner=[BoundsCheck]::Owner($b.Left,$b.Top)
  if ($owner -le 0 -or (Get-Process -Id $owner -ErrorAction SilentlyContinue).ProcessName -ne 'Weixin') { return 0 }
  for ($x=$b.Left;$x -lt $b.Right+8;$x+=8) {
@@ -105,23 +108,34 @@ function Get-RegionOwner {
  }
  return $owner
 }
-function Get-Preview {
- if ((Get-RegionOwner) -ne $ownerIdWeixin) { return }
+function Get-Preview($b, $ownerIdWeixin) {
+ if ((Get-RegionOwner $b) -ne $ownerIdWeixin) { return }
  $bmp=[Drawing.Bitmap]::new($b.Width,$b.Height)
  try {
   $g=[Drawing.Graphics]::FromImage($bmp)
   try { $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size) } finally { $g.Dispose() }
-  if ((Get-RegionOwner) -ne $ownerIdWeixin) { return }
+  if ((Get-RegionOwner $b) -ne $ownerIdWeixin) { return }
   $lines=@(Read-Lines $bmp 3 $false)
   if ($lines.Count -ne 2) { $lines=@(Read-Lines $bmp 3 $true) }
   if ($lines.Count -eq 2) { return $lines }
  } finally { $bmp.Dispose() }
 }
-$ownerIdWeixin=Get-RegionOwner
-if (!$ownerIdWeixin) {exit 3}
+$boxes=@()
+for ($index=1; $index -le $Count; $index++) {
+ $box=Select-Region $index
+ foreach ($prior in $boxes) { if ($box.IntersectsWith($prior)) {exit 4} }
+ $pidForBox=Get-RegionOwner $box
+ if (!$pidForBox -or ($index -gt 1 -and $pidForBox -ne $ownerIdWeixin)) {exit 3}
+ $ownerIdWeixin=$pidForBox
+ $boxes+=$box
+}
 while (Get-Process -Id $OwnerId -ErrorAction SilentlyContinue) {
- $pair=@(Get-Preview)
- $data=@{lines=$pair}
+ $pairs=@()
+ foreach ($box in $boxes) {
+  $pair=@(Get-Preview $box $ownerIdWeixin)
+  $pairs+=,$pair
+ }
+ $data=@{pairs=$pairs}
  [Console]::WriteLine((ConvertTo-Json -InputObject $data -Compress))
  Start-Sleep -Milliseconds 1500
 }

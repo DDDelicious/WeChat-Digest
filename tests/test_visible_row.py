@@ -4,10 +4,39 @@ from pathlib import Path
 
 from message_store import MessageStore
 from notifications import preview_server
-from visible_row import RowMonitor
+from notification_feed import FeedError
+from visible_row import RowGroup, RowMonitor
 
 
 class RowTests(unittest.TestCase):
+    def test_ambiguous_and_incomplete_selections(self):
+        for names in [[], ["  "], ["组 会", "组会"], list("ABCD")]:
+            with self.assertRaises(ValueError):
+                RowGroup(names)
+        with self.assertRaises(FeedError):
+            RowGroup(["A", "B"]).sample(None, [["A", "only one"]], 1)
+
+    def test_independent_regions_during_occlusion_and_recovery(self):
+        group = RowGroup(["课程群", "组会", "同学"])
+        start = [["课程群", "旧"], ["组会", "旧"], ["同学", "旧"]]
+        new = [["课程群", "请提交实验报告"], ["组会", "组会改到明天"], ["同学", "周五考试"]]
+        frames = [start, start, new, [[], new[1], ["陌生群", "私密消息"]], new, new, new]
+        with tempfile.TemporaryDirectory() as folder, preview_server(Path(folder)) as server:
+            with MessageStore(server.reader.path) as store:
+                counts = [group.sample(store, pairs, 1767300000000 + 1500*i)
+                          for i, pairs in enumerate(frames)]
+                self.assertEqual(counts, [0, 0, 0, 1, 0, 2, 0])
+            self.assertEqual([s["changes"] for s in group.summary()], [1, 1, 1])
+            self.assertNotIn("课程群", str(group.summary()))
+            scope = dict(account="visible-row", mode="all", conversation="",
+                         start="2026-01-01T00:00", end="2026-01-04T00:00")
+            report = server.digest.brief(scope)
+            self.assertEqual(report["message_count"], 3)
+            self.assertNotIn("私密消息", str(report))
+            for title, body in new:
+                single = server.digest.brief(dict(scope, mode="conversation", conversation=title))
+                self.assertEqual([s["content"] for s in single["sources"].values()], [body])
+
     def test_changes_require_stable_title_and_two_samples(self):
         with tempfile.TemporaryDirectory() as folder, preview_server(Path(folder)) as server:
             with MessageStore(server.reader.path) as store:

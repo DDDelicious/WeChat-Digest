@@ -1,4 +1,4 @@
-"""An explicitly selected two-line preview, never a full conversation."""
+"""Independently verify each explicitly selected two-line preview."""
 import json
 import re
 import time
@@ -19,6 +19,7 @@ class RowMonitor:
             raise ValueError("请填写一个会话名。")
         self.last = self.pending = None
         self.status = "等待选区"
+        self.changes = 0
 
     def sample(self, store, lines, stamp):
         if (not isinstance(lines, list) or len(lines) != 2 or
@@ -43,13 +44,32 @@ class RowMonitor:
         message = Message(identity(None, "visible-row", local), stamp // 1000, body,
                           source_db="visible-row", local_id=local, sender_label="屏幕预览（OCR）")
         result = store.ingest("visible-row", self.title, [message], incremental=True)
+        self.changes += result["inserted"]
         self.last = body
         return result["inserted"]
 
+
+class RowGroup:
+    def __init__(self, names):
+        if not 1 <= len(names) <= 3:
+            raise ValueError("请选择 1 至 3 个会话。")
+        self.rows = [RowMonitor(name) for name in names]
+        if len({row.title for row in self.rows}) != len(self.rows):
+            raise ValueError("会话名称重复，无法区分。")
+
+    def summary(self):
+        # Positions identify regions. Do not echo titles or preview text to status clients.
+        return [{"status": row.status, "changes": row.changes} for row in self.rows]
+
+    def sample(self, store, pairs, stamp):
+        if not isinstance(pairs, list) or len(pairs) != len(self.rows):
+            raise FeedError("选区数量不一致，请重新启动。")
+        return sum(row.sample(store, pair, stamp) for row, pair in zip(self.rows, pairs))
+
     def watch(self, store):
-        for line in frames("visible_row.ps1"):
+        for line in frames("visible_row.ps1", "-Count", str(len(self.rows))):
             try:
-                lines = json.loads(line)["lines"]
+                pairs = json.loads(line)["pairs"]
             except (ValueError, KeyError, TypeError):
                 raise FeedError("选区无效或操作已取消。") from None
-            yield self.sample(store, lines, time.time_ns() // 1_000_000)
+            yield self.sample(store, pairs, time.time_ns() // 1_000_000)

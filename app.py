@@ -100,7 +100,7 @@ class QueryHandler(BaseHTTPRequestHandler):
                         content = content.replace("本地消息库 · 只读 · 不连接微信", "通知预览 · 按标题归组 · 可能遗漏")
                         content = content.replace('data-local-store="true"', 'data-local-store="true" data-previews="true"')
                     if getattr(self.server, "row_mode", False):
-                        content = content.replace("通知预览 · 按标题归组 · 可能遗漏", "单会话选区 · 本地 OCR · 可能遗漏")
+                        content = content.replace("通知预览 · 按标题归组 · 可能遗漏", "会话选区 · 本地 OCR · 可能遗漏")
                     body = content.replace("__SESSION_TOKEN__", self.server.token).encode()
                     content_type = "text/html; charset=utf-8"
                 else:

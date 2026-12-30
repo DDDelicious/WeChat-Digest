@@ -29,9 +29,8 @@ def collect(server, source=watch, monitor=None):
                 if server.daily.stop.is_set():
                     return
                 changes += count
-                server.preview_status = {"changes": changes}
-                if monitor:
-                    server.preview_status["row"] = monitor.status
+                server.preview_status = ({"changes": changes, "regions": monitor.summary()}
+                                         if monitor else {"changes": changes})
     except (FeedError, OSError, ValueError, sqlite3.Error):
         pass
     if not server.daily.stop.is_set():
@@ -47,15 +46,25 @@ def main():
     monitor = None
     root = Path(os.environ["LOCALAPPDATA"]) / "WeChat-Digest"
     if sys.argv[1:] == ["--row"]:
-        from visible_row import RowMonitor
+        from visible_row import RowGroup
         root /= "visible-row"
-        print("单会话实验模式。置顶目标会话，保持列表可见。约每 1.5 秒在本机识别选区。")
+        print("选区实验模式。置顶 1 至 3 个目标会话，保持列表可见。每轮识别后等待 1.5 秒。")
         print("只框住会话名和下一行预览，避开头像与时间。不会保存图片。")
         print("首次预览不保存。后续变化以识别时间记录，可能误识别、截断或漏掉连续消息。")
-        name = input("请输入要监测的会话名（留空退出）：").strip()
-        if not name or len(name) > 128:
+        names = []
+        for i in range(1, 4):
+            name = input(f"第 {i} 个会话名（留空结束输入）：").strip()
+            if not name:
+                break
+            names.append(name)
+        if not names:
             return 0
-        monitor = RowMonitor(name)
+        try:
+            monitor = RowGroup(names)
+        except ValueError as error:
+            print(error)
+            return 1
+        print(f"请按输入顺序分别框选 {len(names)} 次。任一选区取消，整次监测停止。")
     elif not sys.argv[1:]:
         root /= "previews"
         print("仅保存启动后匹配到的微信系统通知标题和正文，不能补回遗漏消息。")
@@ -70,7 +79,7 @@ def main():
         print(server.origin, flush=True)
         if monitor:
             server.row_mode = True
-            server.preview_status = {"changes": 0, "row": monitor.status}
+            server.preview_status = {"changes": 0, "regions": monitor.summary()}
         worker = threading.Thread(target=collect, args=(server, monitor.watch if monitor else watch, monitor), daemon=True)
         daily = threading.Thread(target=server.daily.run, daemon=True)
         worker.start()
