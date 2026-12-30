@@ -18,7 +18,7 @@ class RowMonitor:
         if not self.title or len(self.title) > 128:
             raise ValueError("请填写一个会话名。")
         self.last = self.pending = None
-        self.status = "等待选区"
+        self.status = "等待完成所有框选"
         self.changes = 0
         self.state = "waiting"
         self.last_change = None

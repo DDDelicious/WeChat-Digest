@@ -47,7 +47,7 @@ def build():
             if name == "python311._pth":
                 data += b"\r\n..\r\n"
             files["runtime/" + name] = data
-    output = Path("exports/WeChat-Digest-Visible-Row-Windows-x64.zip")
+    output = Path("exports/WeChat-Digest-Multi-Row-Windows-x64.zip")
     output.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as package:
         for name, data in files.items():

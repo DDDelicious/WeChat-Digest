@@ -1,6 +1,6 @@
 # WeChat Digest · Windows x64 试用版
 
-微信只有图标闪动时，双击 `Start-Visible-Row.cmd`，参考[单会话选区说明](docs/notifications.md)。仅适合保持可见的单个置顶会话，无法保证收到所有消息。
+微信只有图标闪动时，双击 `Start-Visible-Row.cmd`，参考[多会话选区说明](docs/notifications.md)。同时支持 1 至 3 个可见的置顶会话，无法保证收到所有消息。
 
 本次实验构建新增 `Start-Notifications.cmd`。请先阅读[通知预览说明](docs/notifications.md)。开启后将保存能识别的微信系统通知，不能覆盖所有消息。
 

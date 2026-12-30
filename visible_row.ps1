@@ -116,6 +116,8 @@ function Get-Preview($b, $ownerIdWeixin) {
   try { $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size) } finally { $g.Dispose() }
   if ((Get-RegionOwner $b) -ne $ownerIdWeixin) { return }
   $lines=@(Read-Lines $bmp 3 $false)
+  # Two-character titles can disappear at 3x. Retry the same pixels, never mix passes.
+  if ($lines.Count -ne 2) { $lines=@(Read-Lines $bmp 2.4 $false) }
   if ($lines.Count -ne 2) { $lines=@(Read-Lines $bmp 3 $true) }
   if ($lines.Count -eq 2) { return $lines }
  } finally { $bmp.Dispose() }
