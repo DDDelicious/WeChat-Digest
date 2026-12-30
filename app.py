@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import secrets
 import threading
+import time
 from daily import Daily
 from urllib.parse import parse_qs, urlsplit
 
@@ -116,7 +117,11 @@ class QueryHandler(BaseHTTPRequestHandler):
                 self._json(403, {"error": "本地会话已失效，请刷新页面。"})
                 return
             if url.path == "/api/preview-status" and hasattr(self.server, "preview_status"):
-                self._json(200, self.server.preview_status)
+                status = dict(self.server.preview_status)
+                checked = status.pop("checked", None)
+                if checked is not None and time.monotonic() - checked > 20:
+                    status["error"] = "超过 20 秒未收到识别结果，请检查微信窗口和识别进程。"
+                self._json(200, status)
             elif url.path == "/api/catalog":
                 self._json(200, self.server.collection.settings.decorate(self.server.reader.catalog()))
             elif url.path == "/api/daily":

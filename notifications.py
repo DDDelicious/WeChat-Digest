@@ -4,6 +4,7 @@ from pathlib import Path
 import sqlite3
 import sys
 import threading
+import time
 import webbrowser
 
 from message_store import MessageStore
@@ -29,7 +30,8 @@ def collect(server, source=watch, monitor=None):
                 if server.daily.stop.is_set():
                     return
                 changes += count
-                server.preview_status = ({"changes": changes, "regions": monitor.summary()}
+                server.preview_status = ({"changes": changes, "regions": monitor.summary(),
+                                          "checked": time.monotonic()}
                                          if monitor else {"changes": changes})
     except (FeedError, OSError, ValueError, sqlite3.Error):
         pass

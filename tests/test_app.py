@@ -50,6 +50,15 @@ class AppTests(unittest.TestCase):
         params.update(overrides)
         return "/api/messages?" + urlencode(params)
 
+    def test_preview_status_needs_auth_and_flags_stalled_reader(self):
+        path = "/api/preview-status"
+        self.server.preview_status = dict(regions=[], changes=0, checked=time.monotonic())
+        self.assertEqual(self.request(path, authenticated=False)[0], 403)
+        self.assertEqual(json.loads(self.request(path)[2]), dict(regions=[], changes=0))
+        self.server.preview_status["checked"] -= 21
+        self.assertIn("error", json.loads(self.request(path)[2]))
+        self.assertNotIn("error", self.server.preview_status)
+
     def test_daily_settings_and_history_are_private(self):
         from collection import atomic_json
         path = "/api/daily"

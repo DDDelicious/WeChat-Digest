@@ -20,23 +20,29 @@ class RowMonitor:
         self.last = self.pending = None
         self.status = "等待选区"
         self.changes = 0
+        self.state = "waiting"
+        self.last_change = None
 
     def sample(self, store, lines, stamp):
         if (not isinstance(lines, list) or len(lines) != 2 or
                 any(not isinstance(x, str) or not x.strip() for x in lines)):
             self.pending = None
-            self.status = "暂停 · 请让微信选区保持可见，并确保只有两行"
+            self.state = "paused"
+            self.status = "暂停 · 请露出选区并保留两行文字"
             return 0
         if clean(lines[0]) != self.title:
             self.pending = None
+            self.state = "paused"
             self.status = "暂停 · 会话名不匹配，请检查置顶和选区"
             return 0
         body = clean(lines[1])
         if body != self.pending:
             self.pending = body
+            self.state = "checking"
             self.status = "正在复核预览"
             return 0
-        self.status = "正在监测 · 首次预览作为基准，只保存后续变化"
+        self.state = "active"
+        self.status = "正在监测"
         if self.last is None or self.last == body:
             self.last = body
             return 0
@@ -45,6 +51,7 @@ class RowMonitor:
                           source_db="visible-row", local_id=local, sender_label="屏幕预览（OCR）")
         result = store.ingest("visible-row", self.title, [message], incremental=True)
         self.changes += result["inserted"]
+        self.last_change = stamp
         self.last = body
         return result["inserted"]
 
@@ -59,7 +66,8 @@ class RowGroup:
 
     def summary(self):
         # Positions identify regions. Do not echo titles or preview text to status clients.
-        return [{"status": row.status, "changes": row.changes} for row in self.rows]
+        return [{"status": row.status, "state": row.state, "changes": row.changes,
+                 "last_change": row.last_change} for row in self.rows]
 
     def sample(self, store, pairs, stamp):
         if not isinstance(pairs, list) or len(pairs) != len(self.rows):

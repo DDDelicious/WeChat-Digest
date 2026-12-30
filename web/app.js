@@ -265,19 +265,44 @@ $("refresh").addEventListener("click", loadCatalog);
 
 if (document.body.dataset.previews) {
   const note = $("preview-status");
-  note.hidden = false;
+  const list = $("preview-rows");
+  const refresh = $("preview-refresh");
+  $("preview-panel").hidden = false;
+  refresh.onclick = async () => {
+    refresh.disabled = true;
+    try { await loadCatalog(); } finally { refresh.disabled = false; }
+  };
+  function displayRegions(data) {
+    list.hidden = false;
+    const active = data.regions.filter(r => r.state === "active").length;
+    note.textContent = `监测中 ${active}/${data.regions.length} · 本次保存 ${data.changes} 条 · 首次预览不入库`;
+    list.replaceChildren(...data.regions.map((region, index) => {
+      const li = document.createElement("li");
+      li.dataset.state = region.state;
+      const title = document.createElement("strong");
+      title.textContent = `选区 ${index + 1}`;
+      const summary = document.createElement("span");
+      summary.textContent = region.status;
+      const count = document.createElement("small");
+      const last = region.last_change ? " · 最近 " + beijingInput(region.last_change).slice(11, 19) : "";
+      count.textContent = `已保存 ${region.changes} 条${last}`;
+      li.append(title, summary, count);
+      return li;
+    }));
+  }
   async function updatePreviewStatus() {
     try {
       const data = await api("/api/preview-status");
-      if (data.regions) {
-        note.textContent = data.regions.map((r, i) => `选区 ${i+1} · ${r.status} · 已保存 ${r.changes} 条`).join(" / ");
-      } else note.textContent = data.error || (data.changes
+      list.hidden = true;
+      if (data.regions && !data.error) displayRegions(data);
+      else note.textContent = data.error || (data.changes
         ? `本次新增或更新 ${data.changes} 条预览，点击刷新查看。免打扰、隐藏和合并通知可能遗漏。`
         : "等待新的微信系统通知。尚未识别预览，不能据此判断没有新消息。");
     } catch {
+      list.hidden = true;
       note.textContent = "通知工作台连接中断，请检查启动窗口。";
     }
-    setTimeout(updatePreviewStatus, 5000);
+    setTimeout(updatePreviewStatus, 2500);
   }
   updatePreviewStatus();
 }

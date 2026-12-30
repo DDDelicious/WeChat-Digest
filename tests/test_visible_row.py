@@ -23,10 +23,15 @@ class RowTests(unittest.TestCase):
         frames = [start, start, new, [[], new[1], ["陌生群", "私密消息"]], new, new, new]
         with tempfile.TemporaryDirectory() as folder, preview_server(Path(folder)) as server:
             with MessageStore(server.reader.path) as store:
-                counts = [group.sample(store, pairs, 1767300000000 + 1500*i)
-                          for i, pairs in enumerate(frames)]
+                counts = []
+                for i, pairs in enumerate(frames):
+                    counts.append(group.sample(store, pairs, 1767300000000 + 1500*i))
+                    if i == 3:
+                        self.assertEqual([s["state"] for s in group.summary()], ["paused", "active", "paused"])
                 self.assertEqual(counts, [0, 0, 0, 1, 0, 2, 0])
             self.assertEqual([s["changes"] for s in group.summary()], [1, 1, 1])
+            self.assertEqual([s["state"] for s in group.summary()], ["active"] * 3)
+            self.assertEqual(group.summary()[1]["last_change"], 1767300004500)
             self.assertNotIn("课程群", str(group.summary()))
             scope = dict(account="visible-row", mode="all", conversation="",
                          start="2026-01-01T00:00", end="2026-01-04T00:00")

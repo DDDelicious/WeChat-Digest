@@ -29,7 +29,6 @@
         <p class="intro-copy"><span class="local-label">本地消息工作台</span><span>已收录 <strong id="stored-count">—</strong> 条消息</span></p></div>
       <a class="mobile-filter" href="#filters">更改范围 ↓</a>
     </section>
-    <p class="notice" id="preview-status" role="status" hidden></p>
     <details class="settings">
       <summary>工作台设置</summary>
     <details class="setup-panel">
@@ -86,6 +85,13 @@
       </form>
     </details>
     </details>
+    <section class="preview-feed" id="preview-panel" aria-label="预览接收状态" hidden>
+      <div class="preview-summary">
+        <p id="preview-status" role="status"></p>
+        <button type="button" class="text-button" id="preview-refresh">刷新简报</button>
+      </div>
+      <ul id="preview-rows" hidden></ul>
+    </section>
     <div class="workspace">
       <aside class="filters" id="filters" aria-labelledby="filter-title">
         <div class="section-heading"><h2 id="filter-title">查询范围</h2><button id="refresh" class="text-button" type="button">刷新列表</button></div>
