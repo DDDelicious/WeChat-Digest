@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import zipfile
 
 RUNTIME = "python-3.11.9-embed-amd64.zip"
@@ -24,6 +25,35 @@ def check(data):
     secret = os.environ.get("DEEPSEEK_API_KEY", "").strip().encode()
     if (secret and secret in data) or re.search(rb"sk-[A-Za-z0-9_-]{20,}", data):
         raise ValueError("Potential API credential detected; export cancelled")
+
+
+def verify_archive(path, files):
+    """Require exactly the approved inputs, including their uncompressed bytes."""
+    expected = {"WeChat-Digest/" + name: data for name, data in files.items()}
+    with zipfile.ZipFile(path) as package:
+        entries = package.infolist()
+        if len(entries) != len(expected) or set(package.namelist()) != set(expected):
+            raise ValueError("Unexpected, duplicate or missing package entry")
+        for entry in entries:
+            original = expected[entry.filename]
+            check(original)
+            if entry.file_size != len(original) or package.read(entry) != original:
+                raise ValueError("Distribution content mismatch")
+
+
+def write_archive(output, files):
+    # Never overwrite a verified archive with a partial build or a failed secret check.
+    output.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=output.parent) as folder:
+        temporary = Path(folder) / output.name
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as package:
+            for name, data in files.items():
+                check(data)
+                info = zipfile.ZipInfo("WeChat-Digest/" + name)
+                info.compress_type = zipfile.ZIP_DEFLATED
+                package.writestr(info, data)
+        verify_archive(temporary, files)
+        os.replace(temporary, output)
 
 
 def build():
@@ -48,16 +78,7 @@ def build():
                 data += b"\r\n..\r\n"
             files["runtime/" + name] = data
     output = Path("exports/WeChat-Digest-Multi-Row-Windows-x64.zip")
-    output.parent.mkdir(exist_ok=True)
-    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as package:
-        for name, data in files.items():
-            check(data)
-            info = zipfile.ZipInfo("WeChat-Digest/" + name)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            package.writestr(info, data)
-    with zipfile.ZipFile(output) as package:
-        if package.testzip() or len(package.namelist()) != len(files):
-            raise ValueError("Bad output archive")
+    write_archive(output, files)
     print(tree, len(files), sha256(output.read_bytes()).hexdigest())
 
 
