@@ -42,6 +42,7 @@ class WorkspaceTests(unittest.TestCase):
             status = server.daily.status()
             self.assertEqual(len(status["reports"]), 1)
             report = server.daily.report(status["reports"][0])
+            self.assertNotIn("coverage", report)
             self.assertEqual(report["message_count"], 2001)
             self.assertEqual(report["brief"]["conversations"], 2)
             self.assertEqual(len(report["sources"]), 2001)

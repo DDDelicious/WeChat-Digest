@@ -1,8 +1,10 @@
+from datetime import datetime, timedelta
 import tempfile
 import unittest
 from pathlib import Path
 
 from message_store import MessageStore
+from message_query import BEIJING
 from notification_feed import Feed, FeedError, parse_frame, preview
 from notifications import collect, preview_server
 
@@ -12,6 +14,28 @@ def toast(number=1, title="课程群", body="今晚交作业"):
 
 
 class NotificationTests(unittest.TestCase):
+    def test_restart_rebuilds_reports_without_claiming_full_coverage(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        now = datetime(2026, 1, 3, 8, tzinfo=BEIJING)
+        with preview_server(root) as server:
+            with MessageStore(server.reader.path) as store:
+                feed = Feed(store)
+                feed.accept([toast(), toast(2, title="同学")])
+            catalog = server.collection.perform("scan")["catalog"]
+            server.collection.perform("save", dict(account=catalog["account"], catalog_id=catalog["catalog_id"],
+                                                    mode="all", conversations=[]))
+            server.daily.configure(True, "08:00", now)
+        # Reopen on three missed days and repeat the last tick to check idempotence.
+        for _ in range(4):
+            with preview_server(root) as server:
+                server.daily.tick(now + timedelta(days=2))
+                reports = [server.daily.report(key) for key in server.daily.status()["reports"]]
+        self.assertEqual([r["message_count"] for r in reports], [0, 0, 2])
+        self.assertTrue(all(r["coverage"] == "previews_only" for r in reports))
+        self.assertEqual(reports[-1]["brief"]["conversations"], 2)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

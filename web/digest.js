@@ -202,6 +202,12 @@
     target.replaceChildren();
     if (target.id === "digest-result") {
       const account = state.accounts.find(item => item.id === result.account);
+      if (result.coverage === "previews_only") {
+        const coverage = result.message_count
+          ? "这份日报只包含已保存的预览。连发、遮挡和停机期间的消息可能遗漏。"
+          : "当天没有保存预览，无法据此判断微信是否收到新消息。";
+        target.append(node("p", coverage, "scope-note"));
+      }
       if (result.daily_status) target.append(node("p", "日报" + result.daily_status, "field-note"));
       target.append(node("h3", `${result.mode === "offline" ? "已保存的规则简报" : "模型摘要"} · ${items.length} 条重点`),
         node("p", `${account?.label || "历史账号"} · ${result.range.start.slice(0,16).replace("T", " ")} 至 ${result.range.end_exclusive.slice(0,16).replace("T", " ")}（不含）· ${result.message_count} 条来源`, "field-note"));

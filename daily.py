@@ -97,7 +97,12 @@ class Daily:
             raise CollectionError("无法读取日报。")
         if "brief" not in result or any("due" not in row for row in result["brief"]["items"]):
             result["brief"] = summarize(result["sources"], result["groups"] if result.get("mode") == "model" else None)
+        self.annotate_preview(result)
         return result
+
+    def annotate_preview(self, result):
+        if getattr(self.collection, "previews_only", False):
+            result["coverage"] = "previews_only"
 
     def tick(self, now=None):
         now = (now or datetime.now(BEIJING)).astimezone(BEIJING)
@@ -172,6 +177,7 @@ class Daily:
                 except Exception:
                     outcome += "（模型不可用，未重试）"
                 result["daily_status"] = outcome
+            self.annotate_preview(result)
             atomic_json(path, result)
         else:
             self.report(path.stem)  # Recover after a crash between the two atomic writes.
