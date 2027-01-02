@@ -49,4 +49,4 @@ if (!$engine -or $engine.RecognizerLanguage.LanguageTag -notlike 'zh*') { exit 4
                 self.assertEqual(len(pairs), count)
                 for title, pair in zip(["课程群", "组会", "同学"], pairs):
                     self.assertEqual([s.replace(" ", "") for s in pair["lines"]], [title, "组会改到下午四点"])
-                    self.assertIsInstance(pair["confirmed"], bool)
+                    self.assertIs(pair["confirmed"], True, title)

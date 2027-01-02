@@ -120,8 +120,13 @@ function Get-Preview($b, $ownerIdWeixin) {
   $alternate=@(Read-Lines $bmp 2.4 $false)
   if ($lines.Count -ne 2) {
    $lines=$alternate
-   $alternate=@(Read-Lines $bmp 3 $true)
-   if ($lines.Count -ne 2) { $lines=$alternate; $alternate=@() }
+   # For short titles, the contrast pass at 3x can drop the title again.
+   if ($lines.Count -eq 2) { $alternate=@(Read-Lines $bmp 2.45 $false) }
+   else { $lines=@(Read-Lines $bmp 3 $true); $alternate=@() }
+  } elseif ($alternate.Count -eq 2 -and $lines[1] -ceq $alternate[1] -and
+            $lines[0] -cne $alternate[0] -and ($lines[0] -replace '\s','').Length -le 2) {
+   # Recheck the entire pair, never stitch a title to a different body.
+   $alternate=@(Read-Lines $bmp 2.45 $false)
   }
   if ($lines.Count -eq 2) {
    $confirmed=($alternate.Count -eq 2 -and $lines[0] -ceq $alternate[0] -and $lines[1] -ceq $alternate[1])
