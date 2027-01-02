@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="web/favicon.svg" width="78" alt="">
+
 # WeChat Digest · 微信消息简报
 
 **先看截止时间、待办和改期，需要时再展开原文。**
@@ -11,11 +13,11 @@ A local-first Windows workspace for deadlines, tasks and schedule changes, with 
 [![Windows x64](https://img.shields.io/badge/Windows-x64-2878b5)](docs/windows.md)
 [![License MIT](https://img.shields.io/badge/license-MIT-536579)](LICENSE)
 
-**[下载 Windows x64 试用包](https://github.com/DDDelicious/WeChat-Digest/releases/download/v0.1.0-beta.2/WeChat-Digest-v0.1.0-beta.2-Windows-x64.zip)**　·　[快速体验](#快速体验)　·　[每日简报](#自动生成日报)　·　[隐私说明](#数据与隐私)　·　[反馈问题](https://github.com/DDDelicious/WeChat-Digest/issues/new/choose)
+**[下载 Windows x64 试用包](https://github.com/DDDelicious/WeChat-Digest/releases/download/v0.1.0-beta.2/WeChat-Digest-v0.1.0-beta.2-Windows-x64.zip)**　·　[选版本](#选择消息来源)　·　[快速体验](#快速体验)　·　[每日简报](#自动生成日报)　·　[隐私说明](#数据与隐私)　·　[反馈问题](https://github.com/DDDelicious/WeChat-Digest/issues/new/choose)
 
 </div>
 
-群里先说「明天下午三点开组会」，后来又改到了四点。等你下课，通知已经被几十条「收到」淹没了。打开简报，**「安排变更」里能看到最新时间，点开「2 条原文」就能核对前后两次通知**。
+**组会到底是三点还是四点？** 选一个时间段，把所有已收录的会话放在一起看，或只看一个群。简报会把改期通知放在一起，点开「2 条原文」就能核对前后两次安排。
 
 [![演示工作台，左侧按会话和时间筛选，右侧展示实验报告截止时间、分组待办、组会改期和待确认事项](docs/workspace.png)](docs/workspace.png)
 
@@ -30,20 +32,48 @@ A local-first Windows workspace for deadlines, tasks and schedule changes, with 
 > [!IMPORTANT]
 > **公开下载的 Beta 2 支持模拟演示和只读本地库。** 它不会连接微信或自动获取新消息。源码版另有实验性的选区识别和系统通知入口，只能整理可见预览，可能漏掉消息。
 
+## 一份简报里有什么
+
+下面的消息都来自[内置演示](demo.py)。不开模型，也可以按事项查找和回看依据。
+
+| 群里发了什么 | 简报里去哪里找 | 读完可以做什么 |
+| --- | --- | --- |
+| 明天下午三点开组会。<br>组会改到下午四点，以这条为准。 | **安排变更** | 对照两条原文，按四点更新日历 |
+| 请确认分组名单。 | **待办** | 确认后勾选，稍后在「已处理」找回 |
+| 答辩地点待定。 | **待确认** | 保留问题，等地点公布后再安排出行 |
+| 51 条“收到” | **折叠的简短回复** | 需要核对时再展开 |
+
 ## 快速体验
 
 完整解压 [Windows x64 压缩包](https://github.com/DDDelicious/WeChat-Digest/releases/download/v0.1.0-beta.2/WeChat-Digest-v0.1.0-beta.2-Windows-x64.zip)，双击 **`Start-Demo.cmd`**。浏览器会自动打开工作台，无需安装 Python、登录微信或填写 API 密钥。
 
-| 试着找一件事 | 在工作台里怎么做 | 你会看到什么 |
-| --- | --- | --- |
-| 组会到底几点开？ | 在「按事项」中展开「安排变更」的原文 | 原定下午三点，后改为四点 |
-| 哪份作业快截止了？ | 切到「按会话」，搜索「实验报告」 | 课程通知中的截止时间和剩余时间 |
-| 哪件事还不能写进日历？ | 看「待确认」 | 答辩地点仍待确定 |
-| 这条任务我已经处理过了 | 勾选一项待办，再打开「已处理」 | 可以取消勾选，恢复到待办列表 |
+1. 切到 **按会话**，搜索「实验报告」。找到课程通知里的提交期限和剩余时间。
+2. 清空搜索，切到 **按事项**，打开「安排变更」，核对是哪条消息改了组会时间。
+3. 勾选分组名单这项待办，再打开 **已处理**，取消勾选即可恢复。
+
+<details>
+<summary><b>可选 · 校验 Windows 下载包</b></summary>
+
+在压缩包所在目录打开 PowerShell，运行下面的命令。将输出的哈希值与同一版本的 [SHA256SUMS.txt](https://github.com/DDDelicious/WeChat-Digest/releases/download/v0.1.0-beta.2/SHA256SUMS.txt) 对照，确认一致后再解压。
+
+```powershell
+Get-FileHash .\WeChat-Digest-v0.1.0-beta.2-Windows-x64.zip -Algorithm SHA256
+```
+
+</details>
 
 演示运行时请保留终端窗口。浏览器没有自动打开时，复制终端中的本机网址。按 `Ctrl+C` 正常退出后，演示临时目录会被清理。
 
 ## 选择消息来源
+
+| 使用范围 | [Beta 2 下载版](https://github.com/DDDelicious/WeChat-Digest/releases/tag/v0.1.0-beta.2) | [main 源码版](https://github.com/DDDelicious/WeChat-Digest/archive/refs/heads/main.zip) |
+| --- | :---: | :---: |
+| 内置演示、只读查询项目消息库 | 支持 | 支持 |
+| 本地规则分类、单账号库定时日报 | 支持 | 支持 |
+| 微信列表选区、Windows 通知预览 | 未包含 | 实验功能 |
+| 自动补齐未显示的消息、读取微信完整历史 | 不支持 | 不支持 |
+
+### 启动入口
 
 | 你手上有什么 | 启动入口 | 能做什么 |
 | --- | --- | --- |
@@ -115,6 +145,45 @@ A local-first Windows workspace for deadlines, tasks and schedule changes, with 
 
 「已处理」标记保存在浏览器本地，不会修改微信已读状态。外部模型调用会向服务商发送授权范围内的文本，可能产生费用。手动调用逐次确认，自动模型日报单独授权。图片、语音等媒体目前只显示占位。
 
+## 常见问题
+
+<details>
+<summary><b>一份日报里没有消息，能说明昨天没人发言吗？</b></summary>
+
+先检查日期、账号和会话范围，再查本地库里有没有原文。预览模式只记录程序运行时实际识别到的内容。即使微信里有新消息，免打扰、遮挡和快速连发也可能让日报为空。
+
+在源码目录运行以下命令，可以用固定的合成输入检查漏收，不需要打开微信。
+
+```powershell
+python check_preview_coverage.py
+```
+
+| 每组输入 3 条消息 | 入库数 |
+| --- | ---: |
+| 每条都稳定显示两轮 | 3 |
+| 连发，前两条只显示一轮且未通过复核 | 1 |
+| 连发，每条在同一帧内复核一致 | 3 |
+| 第二条被遮挡 | 2 |
+| 系统没有发出通知 | 0 |
+
+这些数字只描述给定样例，不能换算成真实会话的识别率。[完整场景和验收方法](docs/notifications.md#验证预览覆盖范围)
+
+</details>
+
+<details>
+<summary><b>我只想用本地分类，需要配置模型吗？</b></summary>
+
+不需要。保留默认设置即可。模型适合长对话提炼，选择外部服务后，所选文本会发给服务商。手动输入的密钥在工作台进程退出后失效。自动模型日报需要另行授权，超过批次限制或调用失败时保留本地规则结果。[模型与数据范围](docs/digests.md)
+
+</details>
+
+<details>
+<summary><b>关掉浏览器之后，日报还会生成吗？</b></summary>
+
+浏览器只是查看界面。保持对应的工作台进程运行，并确认已保存日报范围和时间。若一并关掉终端，定时任务也会停止。下次启动时可以补跑已入库的内容。
+
+</details>
+
 ## 工作流程
 
 ```mermaid
@@ -146,6 +215,7 @@ python -m unittest discover -s tests -v
 
 | 想了解 | 从这里开始 |
 | --- | --- |
+| 会话选区与识别复核 | [visible_row.py](visible_row.py) · [覆盖测试](check_preview_coverage.py) |
 | 本地存储和消息去重 | [message_store.py](message_store.py) · [采集说明](docs/collection.md) |
 | 查询范围与分页 | [message_query.py](message_query.py) · [查询验证](docs/query-validation.md) |
 | 通知分类与期限排序 | [brief.py](brief.py) · [deadlines.py](deadlines.py) |
