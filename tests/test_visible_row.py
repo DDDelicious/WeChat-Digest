@@ -9,6 +9,20 @@ from visible_row import RowGroup, RowMonitor
 
 
 class RowTests(unittest.TestCase):
+    def test_verified_single_frame_burst_and_unverified_noise(self):
+        with tempfile.TemporaryDirectory() as folder, preview_server(Path(folder)) as server:
+            with MessageStore(server.reader.path) as store:
+                monitor = RowMonitor("课程群")
+                cases = [("旧", True), ("一", True), ("误读", False), ("二", True),
+                         ("三", True), ("三", True), ("四", False), ("四", False)]
+                counts = [monitor.sample(store, {"lines": ["课程群", text], "confirmed": flag},
+                                         1767300000000 + i * 1500)
+                          for i, (text, flag) in enumerate(cases)]
+                self.assertEqual(counts, [0, 1, 0, 1, 1, 0, 0, 1])
+                self.assertEqual(monitor.sample(store, {"lines": ["其他", "私密"], "confirmed": True}, 1), 0)
+                records = store.connection.execute("SELECT content FROM messages ORDER BY sent_at")
+                self.assertEqual([r[0] for r in records], ["一", "二", "三", "四"])
+
     def test_ambiguous_and_incomplete_selections(self):
         for names in [[], ["  "], ["组 会", "组会"], list("ABCD")]:
             with self.assertRaises(ValueError):

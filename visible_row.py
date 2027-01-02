@@ -24,6 +24,9 @@ class RowMonitor:
         self.last_change = None
 
     def sample(self, store, lines, stamp):
+        confirmed = isinstance(lines, dict) and lines.get("confirmed") is True
+        if isinstance(lines, dict):
+            lines = lines.get("lines")
         if (not isinstance(lines, list) or len(lines) != 2 or
                 any(not isinstance(x, str) or not x.strip() for x in lines)):
             self.pending = None
@@ -36,8 +39,9 @@ class RowMonitor:
             self.status = "暂停 · 会话名不匹配，请检查置顶和选区"
             return 0
         body = clean(lines[1])
-        if body != self.pending:
-            self.pending = body
+        repeated = body == self.pending
+        self.pending = body
+        if not repeated and not confirmed:
             self.state = "checking"
             self.status = "正在复核预览"
             return 0

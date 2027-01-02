@@ -116,10 +116,17 @@ function Get-Preview($b, $ownerIdWeixin) {
   try { $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size) } finally { $g.Dispose() }
   if ((Get-RegionOwner $b) -ne $ownerIdWeixin) { return }
   $lines=@(Read-Lines $bmp 3 $false)
-  # Two-character titles can disappear at 3x. Retry the same pixels, never mix passes.
-  if ($lines.Count -ne 2) { $lines=@(Read-Lines $bmp 2.4 $false) }
-  if ($lines.Count -ne 2) { $lines=@(Read-Lines $bmp 3 $true) }
-  if ($lines.Count -eq 2) { return $lines }
+  # Check the same pixels before the next preview replaces them.
+  $alternate=@(Read-Lines $bmp 2.4 $false)
+  if ($lines.Count -ne 2) {
+   $lines=$alternate
+   $alternate=@(Read-Lines $bmp 3 $true)
+   if ($lines.Count -ne 2) { $lines=$alternate; $alternate=@() }
+  }
+  if ($lines.Count -eq 2) {
+   $confirmed=($alternate.Count -eq 2 -and $lines[0] -ceq $alternate[0] -and $lines[1] -ceq $alternate[1])
+   return @{lines=$lines; confirmed=$confirmed}
+  }
  } finally { $bmp.Dispose() }
 }
 $boxes=@()
@@ -134,10 +141,11 @@ for ($index=1; $index -le $Count; $index++) {
 while (Get-Process -Id $OwnerId -ErrorAction SilentlyContinue) {
  $pairs=@()
  foreach ($box in $boxes) {
-  $pair=@(Get-Preview $box $ownerIdWeixin)
+  $pair=Get-Preview $box $ownerIdWeixin
+  if (!$pair) { $pair=@{lines=@(); confirmed=$false} }
   $pairs+=,$pair
  }
  $data=@{pairs=$pairs}
- [Console]::WriteLine((ConvertTo-Json -InputObject $data -Compress))
+ [Console]::WriteLine((ConvertTo-Json -InputObject $data -Depth 5 -Compress))
  Start-Sleep -Milliseconds 1500
 }

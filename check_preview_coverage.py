@@ -16,11 +16,14 @@ def replay(root):
         for title, observations in [
             ("stable", ["first", "first", "second", "second", "third", "third"]),
             ("burst", ["first", "second", "third", "third"]),
+            ("burst_agree", ["first", "second", "third", "third"]),
             ("covered", ["first", "first", None, None, "third", "third"]),
         ]:
             reader = RowGroup([title])
             for index, text in enumerate(["baseline", "baseline", *observations]):
                 pair = [title, text] if text is not None else []
+                if title == "burst_agree":
+                    pair = {"lines": pair, "confirmed": True}
                 reader.sample(store, [pair], start + index * 1500)
             yield compare(store, title, stream)
     with MessageStore(root / "toast.sqlite3") as store:

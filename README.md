@@ -61,7 +61,7 @@ A local-first Windows workspace for deadlines, tasks and schedule changes, with 
 - **系统通知**依赖 Windows 通知中心。如果微信只闪动图标或使用自己的弹窗，系统接口可能收不到内容。
 - 两种模式都需要主动开启。预览可能截断，同名会话可能混合，连续发送、免打扰和离线消息可能遗漏。预览模式的自动日报仅使用本地规则。
 
-[查看五种模拟场景的漏收检查与复现命令](docs/notifications.md#验证预览覆盖范围)
+[查看六种模拟场景的漏收检查与复现命令](docs/notifications.md#验证预览覆盖范围)
 
 [查看配置步骤、停止方式与数据清理说明](docs/notifications.md)
 
